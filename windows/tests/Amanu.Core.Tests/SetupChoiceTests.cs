@@ -36,4 +36,12 @@ public sealed class SetupChoiceTests
         Assert.Equal("gigaam", choice.LocalEngine);
         Assert.Equal("openai", choice.Provider);
     }
+
+    [Fact]
+    public void Only_Ultra_and_Slovak_are_offered_among_the_local_models() =>
+        Assert.Equal(["parakeet-ultra", "parakeet-sk"], TranscriptionSettings.Shown(TranscriptionSettings.LocalEngines, "parakeet-ultra"));
+
+    [Fact]
+    public void A_hidden_model_that_is_already_chosen_stays_visible() =>
+        Assert.Equal(["parakeet-ultra", "parakeet-sk", "whisper"], TranscriptionSettings.Shown(TranscriptionSettings.LocalEngines, "whisper"));
 }

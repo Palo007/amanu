@@ -166,6 +166,7 @@ internal sealed class AdvancedSettings
         refreshers.Add(() =>
         {
             var value = runtime.GetValue(entry.Path)?.ToString();
+            combo.ItemsSource = TranscriptionSettings.Shown(entry.Options!, value);
             combo.SelectedItem = value;
             optionNote.Text = value is not null && entry.OptionHelp?.GetValueOrDefault(value) is { } words ? $"{value}: {words}" : "";
             optionNote.Visibility = optionNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

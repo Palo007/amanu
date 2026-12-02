@@ -20,7 +20,7 @@ public readonly record struct SetupChoice(bool Cloud, bool Local, string Provide
         var provider = namedCloud ? engine
             : TranscriptionSettings.CloudEngines.Contains(cloudProvider) ? cloudProvider : "assemblyai";
         var local = namedLocal ? engine
-            : TranscriptionSettings.LocalEngines.Contains(localEngine) ? localEngine : "parakeet";
+            : TranscriptionSettings.LocalEngines.Contains(localEngine) ? localEngine : "parakeet-ultra";
         if (!enabled) return new(false, false, provider, local);
         // Anything that isn't an engine's name is auto — the default, and what an
         // unreadable value falls back to elsewhere too.

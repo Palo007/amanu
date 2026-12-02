@@ -195,6 +195,17 @@ public sealed class TranscriptionSettings
     public static readonly IReadOnlyList<string> CloudEngines = ["assemblyai", "openai", "elevenlabs", "gemini"];
     public static readonly IReadOnlyList<string> LocalEngines = ["parakeet", "parakeet-ultra", "parakeet-sk", "whisper", "gigaam"];
 
+    /// <summary>
+    /// Local models still understood, but no longer offered on screen: Ultra writes
+    /// every language they did, and Parakeet Slovak takes the Slovak meetings. A
+    /// setting that already names one keeps working and stays visible where it is chosen.
+    /// </summary>
+    public static readonly IReadOnlyList<string> HiddenLocalEngines = ["parakeet", "whisper", "gigaam"];
+
+    /// <summary>The options to show for a choice: the hidden local models left out, unless one is the current value.</summary>
+    public static IReadOnlyList<string> Shown(IEnumerable<string> options, string? current) =>
+        [.. options.Where(option => !HiddenLocalEngines.Contains(option) || option == current)];
+
     [JsonPropertyName("enabled")]
     public bool Enabled { get; set; } = true;
 
@@ -210,7 +221,7 @@ public sealed class TranscriptionSettings
     public string Cloud { get; set; } = "assemblyai";
 
     [JsonPropertyName("local_engine")]
-    public string LocalEngine { get; set; } = "parakeet";
+    public string LocalEngine { get; set; } = "parakeet-ultra";
 
     [JsonPropertyName("language")]
     public string? Language { get; set; }

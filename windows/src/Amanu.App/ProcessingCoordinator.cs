@@ -445,13 +445,22 @@ public sealed class ProcessingCoordinator : IAsyncDisposable
             return false;
         }
 
-        var engine = ReadText(directory, "transcribe.engine") ?? current.Transcription.Engine;
+        var sessionEngine = ReadText(directory, "transcribe.engine");
+        var engine = sessionEngine ?? current.Transcription.Engine;
         var plan = EngineResolver.Plan(engine, current.Transcription.Cloud, current.Transcription.LocalEngine,
             provider => !string.IsNullOrWhiteSpace(secrets.Get(provider)), models.IsReady);
         if (!plan.Usable)
         {
             await DeferAsync(directory, "transcribe.deferred", plan.Missing!, cancellationToken).ConfigureAwait(false);
             return false;
+        }
+        // A meeting set to Slovak goes to the Slovak Parakeet from the start, before
+        // the call track may be heard early by the chosen model below.
+        var language = current.Transcription.Language;
+        if (SlovakRouting.Before(plan.Local, sessionEngine is not null, language, models.IsReady) is { } slovak)
+        {
+            await NoteAsync(directory, $"{plan.Local} → {slovak}: the meeting language is Slovak", cancellationToken).ConfigureAwait(false);
+            plan = plan with { Local = slovak };
         }
 
         // Recognition hears an echo-cleaned copy of the mic; the archive and
@@ -473,14 +482,33 @@ public sealed class ProcessingCoordinator : IAsyncDisposable
             // model never does, and its bar only shows that work goes on.
             Publish(directory, "transcribing", T("Transcribing…", "Расшифровываю…"), true);
             double? reached = null;
-            var transcript = await RunPlanAsync(plan, heard, directory, current, cancellationToken, cleaned is null ? null : overlap?.Result,
-                share =>
+            void Progress(double share)
+            {
+                reached = PassProgress.Recognition(start, share);
+                PublishProgress(directory, "transcribing", T($"Transcribing… {share:P0}", $"Расшифровываю… {share:P0}"), reached.Value);
+            }
+            // A cloud engine's news replaces the line but keeps the bar where it was.
+            void News(string news) => PublishProgress(directory, "transcribing", news, reached ?? start);
+            var system = cleaned is null ? null : overlap?.Result;
+            // Left on "Detect automatically", the chosen model first hears about a minute
+            // and a half of each track; when that reads as Slovak, the Slovak Parakeet
+            // hears the whole meeting in its place. Only a plan with no cloud engine is
+            // checked: a cloud engine hears Slovak well enough by itself.
+            if (plan.Cloud is null
+                && SlovakRouting.Detects(plan.Local, sessionEngine is not null, language, models.IsReady))
+            {
+                Publish(directory, "transcribing", T("Checking the language…", "Определяю язык…"), true);
+                if (await SoundsSlovakAsync(directory, heard, plan.Local!, current, cancellationToken).ConfigureAwait(false))
                 {
-                    reached = PassProgress.Recognition(start, share);
-                    PublishProgress(directory, "transcribing", T($"Transcribing… {share:P0}", $"Расшифровываю… {share:P0}"), reached.Value);
-                },
-                // A cloud engine's news replaces the line but keeps the bar where it was.
-                news => PublishProgress(directory, "transcribing", news, reached ?? start)).ConfigureAwait(false);
+                    await NoteAsync(directory, $"{plan.Local} → {SlovakRouting.Engine}: a sample of the recording reads as Slovak", cancellationToken).ConfigureAwait(false);
+                    plan = plan with { Local = SlovakRouting.Engine };
+                    // The call track heard early was heard by the other model.
+                    system = null;
+                }
+                Publish(directory, "transcribing", T("Transcribing…", "Расшифровываю…"), true);
+            }
+            var transcript = await RunPlanAsync(plan, heard, directory, current, cancellationToken, system,
+                Progress, News).ConfigureAwait(false);
             LogTiming(directory, TranscriptStage.Recognition, recognition.Elapsed, stages: stages);
             transcript = ApplyCustomWords(directory, transcript, current);
             cleaned?.Delete();
@@ -860,6 +888,55 @@ public sealed class ProcessingCoordinator : IAsyncDisposable
         var threads = SystemOverlap.OverlapThreads(Environment.GetEnvironmentVariable("AMANU_ASR_OVERLAP_THREADS"), LocalTranscriptionEngine.Threads);
         return new SystemOverlap(engine, audio, threads, (stage, elapsed, detail) => LogTiming(directory, stage, elapsed, detail));
     }
+
+    /// <summary>
+    /// Whether a sample of each track, heard by <paramref name="model"/>, reads as Slovak.
+    /// A check that fails says no, and the chosen model hears the meeting as before.
+    /// </summary>
+    private async Task<bool> SoundsSlovakAsync(string directory, SessionAudio heard, string model, AppSettings current, CancellationToken cancellationToken)
+    {
+        var timer = Stopwatch.StartNew();
+        var temp = Path.Combine(Path.GetTempPath(), "Amanu", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        try
+        {
+            string? Sample(string? track, string name)
+            {
+                if (track is null) return null;
+                var path = Path.Combine(temp, name);
+                return AudioPreprocessor.WriteLanguageSample(track, path) ? path : null;
+            }
+            var sample = heard with
+            {
+                Microphone = Sample(heard.Microphone, "me.wav"),
+                System = Sample(heard.System, "them.wav"),
+                Single = Sample(heard.Single, "single.wav"),
+                MicrophoneOffsetMs = 0,
+                SystemOffsetMs = 0,
+            };
+            if (!sample.HasAudio) return false;
+            var transcript = await CreateLocal(model, current).TranscribeAsync(sample, cancellationToken).ConfigureAwait(false);
+            var slovak = SlovakRouting.LooksSlovak(transcript.Segments.Select(segment => segment.Text));
+            LogTiming(directory, "language", timer.Elapsed, slovak ? "slovak" : "not slovak");
+            return slovak;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            await NoteAsync(directory, $"language check failed, keeping {model}: {exception.Message}", cancellationToken).ConfigureAwait(false);
+            return false;
+        }
+        finally
+        {
+            try { Directory.Delete(temp, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>One line in transcribe.log, so a changed model can be traced to its reason.</summary>
+    private static Task NoteAsync(string directory, string line, CancellationToken cancellationToken) =>
+        File.AppendAllTextAsync(Path.Combine(directory, "transcribe.log"),
+            $"{DateTimeOffset.UtcNow:O} {line}{Environment.NewLine}", cancellationToken);
 
     /// <summary>
     /// The cloud first when the plan has one, and this computer's model only when

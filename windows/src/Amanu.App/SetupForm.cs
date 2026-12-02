@@ -312,12 +312,14 @@ internal sealed class SetupForm
         var models = new (string Id, string Title, string Detail)[]
         {
             ("parakeet", "Parakeet v3", T("Fastest · about 740 MB", "Самая быстрая · около 740 МБ")),
-            ("parakeet-ultra", "Parakeet Ultra", T("Better accuracy · about 740 MB", "Лучше точность · около 740 МБ")),
-            ("parakeet-sk", "Parakeet v3 Slovak (KInIT)", T("Slovak fine-tune · local file", "Словацкая дообученная модель · локальный файл")),
+            ("parakeet-ultra", "Parakeet Ultra", T("25 languages · about 740 MB", "25 языков · около 740 МБ")),
+            ("parakeet-sk", "Parakeet v3 Slovak (KInIT)", T("Slovak fine-tune · local file · takes Slovak meetings by itself",
+                "Словацкая дообученная модель · локальный файл · сама берёт словацкие встречи")),
             ("whisper", "Whisper large-v3-turbo", T("Best multilingual accuracy · about 890 MB", "Лучшая точность на разных языках · около 890 МБ")),
             ("gigaam", "GigaAM v3", T("Alternative for Russian · about 270 MB", "Альтернатива для русского · около 270 МБ")),
         };
-        foreach (var (id, title, detail) in models)
+        var shown = TranscriptionSettings.Shown(models.Select(model => model.Id), runtime.Settings.Transcription.LocalEngine);
+        foreach (var (id, title, detail) in models.Where(model => shown.Contains(model.Id)))
         {
             var status = Ui.Status();
             localStatus[id] = status;
@@ -890,11 +892,17 @@ internal sealed class SetupForm
             var expected = MeetingLanguages.Expected(settings.Transcription.Language);
             languageNote.Text = expected.Count switch
             {
-                0 => T("The engines detect the language from the audio, whatever it is.", "Движки определяют язык по звуку, какой бы он ни был."),
-                1 => T("Only English is expected, so every engine is told so outright.", "Ожидается только английский, и движки получают его напрямую."),
-                _ => T($"{MeetingLanguages.Names[expected[0]]} and English are expected; the engines still decide which they heard. Naming the language keeps a short or noisy meeting from being taken for another one.",
-                       $"Ожидаются {MeetingLanguages.Names[expected[0]]} и английский; какой прозвучал, движки решают сами. Названный язык не даст принять короткую или шумную встречу за другую."),
+                0 => T("The engines detect the language from the audio, whatever it is. With Parakeet Slovak downloaded, a local model first hears about 90 s of each track; a Slovak meeting then goes to Parakeet Slovak, any other to the chosen model. The best choice for Parakeet.",
+                       "Движки определяют язык по звуку, какой бы он ни был. Если скачана Parakeet Slovak, локальная модель сначала слушает около 90 с каждой дорожки; словацкая встреча затем идёт в Parakeet Slovak, любая другая — в выбранную модель. Лучший выбор для Parakeet."),
+                1 => T("Only English is expected, so every engine is told so outright. Parakeet takes it only as a hint about the alphabet.",
+                       "Ожидается только английский, и движки получают его напрямую. Parakeet берёт его лишь как подсказку об алфавите."),
+                _ => T($"{MeetingLanguages.Names[expected[0]]} and English are expected. Only AssemblyAI and Gemini are told so; Parakeet, Whisper, GigaAM and OpenAI get no language and detect it themselves.",
+                       $"Ожидаются {MeetingLanguages.Names[expected[0]]} и английский. Это сообщается только AssemblyAI и Gemini; Parakeet, Whisper, GigaAM и OpenAI язык не получают и определяют его сами."),
             };
+            // Slovak is the one language that also changes the local model, and it does so with no check.
+            if (expected.Count > 1 && expected[0] == "sk" && runtime.IsLocalModelReady(SlovakRouting.Engine))
+                languageNote.Text += " " + T("Parakeet Slovak transcribes every meeting, an English one too, with no check. If some meetings are in English, choose Detect automatically.",
+                    "Parakeet Slovak расшифровывает каждую встречу, и английскую тоже, без проверки. Если часть встреч на английском, выберите «Определять автоматически».");
             live.IsChecked = settings.LiveTranscription.Enabled;
             live.IsEnabled = choice.Enabled;
             var liveReady = runtime.IsLocalModelReady("nemotron-live");

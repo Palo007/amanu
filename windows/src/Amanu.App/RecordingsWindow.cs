@@ -530,7 +530,7 @@ internal sealed class RecordingsWindow : Window
                 hasKey ? null : T("Add a key in Settings first.", "Сначала добавьте ключ в настройках."));
         }
         menu.Items.Add(new Separator());
-        foreach (var engine in TranscriptionSettings.LocalEngines)
+        foreach (var engine in TranscriptionSettings.Shown(TranscriptionSettings.LocalEngines, settings.Transcription.LocalEngine))
         {
             var ready = runtime.IsLocalModelReady(engine);
             Add(EngineResolver.DisplayName(engine) + T(" — on this computer", " — на этом компьютере"), engine, ready,

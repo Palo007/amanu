@@ -202,6 +202,43 @@ public static class AudioPreprocessor
     }
 
     /// <summary>
+    /// A short 16 kHz mono copy of a track to tell its language by: the whole track
+    /// when it is short, else pieces of it spread over its speech (<see cref="SlovakRouting.SampleRanges"/>).
+    /// Returns false when the track has no audio to sample.
+    /// </summary>
+    public static bool WriteLanguageSample(string source, string destination)
+    {
+        var wave = destination + ".full.wav";
+        ConvertToMono16k(source, wave);
+        try
+        {
+            var blocks = MeasureBlocks(wave);
+            if (blocks is null || blocks.Length == 0) return false;
+            var ranges = SlovakRouting.SampleRanges(SilenceSkip.KeepBlocks(blocks), blocks.Length);
+            using var reader = new WaveFileReader(wave);
+            using var writer = new WaveFileWriter(destination, reader.WaveFormat);
+            var blockBytes = (long)SpeechLevels.BlockSamples * reader.WaveFormat.BlockAlign;
+            var buffer = new byte[blockBytes * 50];
+            foreach (var (from, to) in ranges)
+            {
+                reader.Position = from * blockBytes;
+                var left = (to - from) * blockBytes;
+                int read;
+                while (left > 0 && (read = reader.Read(buffer, 0, (int)Math.Min(buffer.Length, left))) > 0)
+                {
+                    writer.Write(buffer, 0, read);
+                    left -= read;
+                }
+            }
+            return true;
+        }
+        finally
+        {
+            File.Delete(wave);
+        }
+    }
+
+    /// <summary>
     /// A 16 kHz track cut into pieces of at most <paramref name="seconds"/>, as
     /// `chunk-0000.wav`, `chunk-0001.wav`… in <paramref name="directory"/>, each with
     /// where it starts and ends in the track.

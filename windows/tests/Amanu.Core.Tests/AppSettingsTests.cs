@@ -16,7 +16,7 @@ public sealed class AppSettingsTests
         Assert.True(settings.AutoRecord.MicrophoneActivity);
         Assert.Contains("Zoom.exe", settings.AutoRecord.CallProcesses);
         Assert.Equal("auto", settings.Transcription.Engine);
-        Assert.Equal("parakeet", settings.Transcription.LocalEngine);
+        Assert.Equal("parakeet-ultra", settings.Transcription.LocalEngine);
         Assert.True(settings.Summary.Enabled);
 
         var json = JsonSerializer.Serialize(settings, AppSettings.JsonOptions);
