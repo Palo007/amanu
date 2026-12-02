@@ -180,6 +180,8 @@ public sealed class LivePreloadTests
         public Fixture()
         {
             Settings.LiveTranscription.Enabled = Settings.Transcription.Enabled = true;
+            // The default live engine is Gemini, which preloads nothing; these tests are about the local decoders.
+            Settings.LiveTranscription.Engine = "local";
             Models = new ModelManager(directory, http, directory);
             Directory.CreateDirectory(Models.LiveRuntimeDirectory);
             Directory.CreateDirectory(Models.ModelDirectory);
