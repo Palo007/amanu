@@ -143,8 +143,11 @@ internal sealed class SetupForm
                 micStatus, micSettings),
             Ui.Row(Ui.Symbol(""),
                 Ui.Title(T("Call audio", "Звук звонка")),
-                Ui.Detail(T("Windows needs no permission for it. Amanu records only the call app’s own sound; in a browser, other tabs of the same browser can be heard too.",
-                    "Windows не спрашивает на него разрешения. Amanu записывает только звук самого приложения звонка; в браузере могут попасть и другие его вкладки."))))));
+                Ui.Detail(runtime.Settings.SystemAudio == "app"
+                    ? T("Windows needs no permission for it. Amanu records only the call app’s own sound; in a browser, other tabs of the same browser can be heard too.",
+                        "Windows не спрашивает на него разрешения. Amanu записывает только звук самого приложения звонка; в браузере могут попасть и другие его вкладки.")
+                    : T("Windows needs no permission for it. Amanu records everything Windows plays during a call, so mute music and notifications then.",
+                        "Windows не спрашивает на него разрешения. Во время звонка Amanu записывает всё, что играет Windows, поэтому выключайте тогда музыку и уведомления."))))));
 
         View.Children.Add(Ui.Section(T("Transcription", "Расшифровка"), Ui.Group(14,
             TranscriptionBox(cloudKeyView),
@@ -870,10 +873,13 @@ internal sealed class SetupForm
                 card.IsChecked = id == choice.LocalEngine;
                 var bytes = runtime.LocalModelBytes(id);
                 var ready = runtime.IsLocalModelReady(id);
-                localStatus[id].Text = ready && bytes is { } size ? T("downloaded · ", "скачана · ") + Ui.Megabytes(size)
-                    : downloadErrors.GetValueOrDefault(id) ?? (!runtime.LocalRuntimePresent ? T("unavailable", "недоступна") : "");
+                // A model with no public file (Parakeet Slovak) is copied in by hand, so it gets no button.
+                var downloadable = ModelCatalog.Models[id].Url is not null;
+                localStatus[id].Text = ready && bytes is { } size ? (downloadable ? T("downloaded · ", "скачана · ") : T("installed · ", "установлена · ")) + Ui.Megabytes(size)
+                    : downloadErrors.GetValueOrDefault(id) ?? (!runtime.LocalRuntimePresent ? T("unavailable", "недоступна")
+                        : downloadable ? "" : T("not installed: run Install-SlovakModel.cmd from the setup guide", "не установлена: запустите Install-SlovakModel.cmd из инструкции"));
                 localStatus[id].SetResourceReference(TextBlock.ForegroundProperty, ready ? Ui.Good : downloadErrors.ContainsKey(id) ? Ui.Critical : Ui.Secondary);
-                localDownload[id].Visibility = ready || !runtime.LocalRuntimePresent ? Visibility.Collapsed : Visibility.Visible;
+                localDownload[id].Visibility = ready || !downloadable || !runtime.LocalRuntimePresent ? Visibility.Collapsed : Visibility.Visible;
                 localDownload[id].IsEnabled = downloadBar.Visibility != Visibility.Visible;
             }
 

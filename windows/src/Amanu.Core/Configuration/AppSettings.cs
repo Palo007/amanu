@@ -24,7 +24,7 @@ public sealed class AppSettings
     public string RecordingsDirectory { get; set; } = string.Empty;
 
     [JsonPropertyName("keep_audio")]
-    public bool KeepAudio { get; set; }
+    public bool KeepAudio { get; set; } = true;
 
     [JsonPropertyName("analytics")]
     public bool Analytics { get; set; } = true;
@@ -37,7 +37,7 @@ public sealed class AppSettings
 
     /// <summary><c>app</c>: only the call app's process tree. <c>all</c>: everything Windows plays.</summary>
     [JsonPropertyName("system_audio")]
-    public string SystemAudio { get; set; } = "app";
+    public string SystemAudio { get; set; } = "all";
 
     [JsonPropertyName("transcript_echo_filter")]
     public bool TranscriptEchoFilter { get; set; } = true;
@@ -215,10 +215,10 @@ public sealed class TranscriptionSettings
     /// nothing else; a local engine's name means nothing leaves the machine.
     /// </summary>
     [JsonPropertyName("engine")]
-    public string Engine { get; set; } = "auto";
+    public string Engine { get; set; } = "parakeet-ultra";
 
     [JsonPropertyName("cloud")]
-    public string Cloud { get; set; } = "assemblyai";
+    public string Cloud { get; set; } = "gemini";
 
     [JsonPropertyName("local_engine")]
     public string LocalEngine { get; set; } = "parakeet-ultra";
@@ -300,10 +300,10 @@ public sealed class LiveTranscriptionSettings
     public static readonly IReadOnlyList<string> Engines = ["local", "gemini"];
 
     [JsonPropertyName("enabled")]
-    public bool Enabled { get; set; }
+    public bool Enabled { get; set; } = true;
 
     [JsonPropertyName("engine")]
-    public string Engine { get; set; } = "local";
+    public string Engine { get; set; } = "gemini";
 
     [JsonPropertyName("gemini_model")]
     public string GeminiModel { get; set; } = Processing.GeminiLive.DefaultModel;
@@ -328,7 +328,7 @@ public sealed class SummarySettings
     public static readonly IReadOnlyList<string> Sources = ["transcript", "live", "both"];
 
     [JsonPropertyName("source")]
-    public string Source { get; set; } = "transcript";
+    public string Source { get; set; } = "both";
 
     [JsonPropertyName("language")]
     public string? Language { get; set; }
@@ -336,9 +336,12 @@ public sealed class SummarySettings
     [JsonPropertyName("template")]
     public string? Template { get; set; }
 
-    /// <summary>The Anthropic model, for the API and for the claude CLI once set.</summary>
+    /// <summary>
+    /// The Anthropic model, for the API and for the claude CLI. Sonnet by default:
+    /// fast and good enough for meeting notes; empty leaves the CLI on its own model.
+    /// </summary>
     [JsonPropertyName("model")]
-    public string? Model { get; set; }
+    public string? Model { get; set; } = "claude-sonnet-5-5";
 
     [JsonPropertyName("openai_model")]
     public string OpenAiModel { get; set; } = "gpt-5";

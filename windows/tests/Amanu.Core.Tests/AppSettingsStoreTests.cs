@@ -92,17 +92,17 @@ public sealed class AppSettingsStoreTests
         var configPath = Path.Combine(temporary.Path, "config.json");
         var store = new AppSettingsStore(configPath, Documents);
         var settings = store.Defaults;
-        settings.KeepAudio = true;
+        settings.KeepAudio = false;
         settings.AutoRecord.StartDelaySeconds = 4;
 
         store.Save(settings);
 
         var written = JsonNode.Parse(File.ReadAllText(configPath))!.AsObject();
         Assert.Equal(2, written.Count);
-        Assert.True(written["keep_audio"]!.GetValue<bool>());
+        Assert.False(written["keep_audio"]!.GetValue<bool>());
         Assert.Equal(4, written["auto_record"]!["start_delay_seconds"]!.GetValue<int>());
         var reread = store.Load().Settings;
-        Assert.True(reread.KeepAudio);
+        Assert.False(reread.KeepAudio);
         Assert.Equal(4, reread.AutoRecord.StartDelaySeconds);
         Assert.Equal(15, reread.AutoRecord.StopDelaySeconds);
     }
