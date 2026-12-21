@@ -124,6 +124,55 @@ public sealed class OfflineEchoSolverTests
         Assert.Equal(mic, result.Cleaned);
     }
 
+    /// <summary>The echo of each piece of the call through a device of its own: <paramref name="delays"/>[k] samples for <paramref name="seconds"/> s each.</summary>
+    private static float[] EchoOfDevices(float[] far, int[] delays, int seconds)
+    {
+        var mic = new float[far.Length];
+        for (var n = 0; n < far.Length; n++)
+        {
+            var from = n - delays[Math.Min(delays.Length - 1, n / (seconds * Rate))];
+            if (from >= 0) mic[n] = far[from] * 0.5f;
+        }
+        return mic;
+    }
+
+    [Fact]
+    public void A_call_track_with_only_a_few_sounds_is_no_echo_and_not_many_devices()
+    {
+        // A meeting in one room: ten minutes in which the PC plays three short sounds, which the mic hears
+        // at three delays. Real calls like this were taken for a recording that joins many devices.
+        var length = 600 * Rate;
+        var far = new float[length];
+        foreach (var (second, seed) in new[] { (60, 21), (300, 22), (500, 23) })
+        {
+            var sound = Bursts(length, seed, second * Rate, (second + 1) * Rate);
+            for (var i = second * Rate; i < (second + 2) * Rate; i++) far[i] = sound[i];
+        }
+        var room = EchoOfDevices(far, [300, 1500, 4000], 200);
+        var mic = Bursts(length, 24, 0, length).Zip(room, (a, b) => a * 0.02f + b).ToArray();
+
+        var result = OfflineEchoSolver.Cancel(mic, far);
+
+        Assert.False(result.ManyPaths);
+        Assert.Empty(result.Sections);
+        Assert.Equal(mic, result.Cleaned);
+    }
+
+    [Fact]
+    public void A_recording_that_joins_many_devices_is_left_to_the_adaptive_canceller()
+    {
+        // 40 devices of 6 s each, every one at its own delay.
+        var random = new Random(25);
+        var length = 240 * Rate;
+        var far = Bursts(length, 26, 0, length);
+        var mic = EchoOfDevices(far, Enumerable.Range(0, 40).Select(k => 200 + 200 * k + random.Next(100)).OrderBy(_ => random.Next()).ToArray(), 6);
+
+        var result = OfflineEchoSolver.Cancel(mic, far);
+
+        Assert.True(result.ManyPaths);
+        Assert.Empty(result.Sections);
+    }
+
     [Fact]
     public void Solving_from_tracks_in_place_gives_what_cancelling_and_suppressing_arrays_gives()
     {

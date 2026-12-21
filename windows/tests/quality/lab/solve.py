@@ -225,6 +225,9 @@ def warp(far, secs, length, lead):
     return out
 
 
+FEW_CLEAR = 30      # fewer 2 s windows with a clear echo peak than this are a few sounds, not a call
+
+
 def track(mic, far, detail=False):
     """The echo's delay over the call: coarse lines from 2 s windows (which a drift of
     200 ppm smears by 6 samples only), then, with the call track warped by them, fine lines
@@ -234,7 +237,10 @@ def track(mic, far, detail=False):
     # Pure noise gives a peak about 6 times the median; an echo, 10 times and more. Many
     # clear peaks that no line explains mean a recording that joins many devices, which
     # this model of a few paths does not cover: the caller then uses an adaptive canceller.
-    many = not coarse and len(pts) > 0 and np.mean(pts[:, 2] >= 10.0) >= 0.3
+    # A few of them do not: in a meeting in one room, or when the call was played on another
+    # device, the call track holds only the PC's own short sounds: there is no echo to solve.
+    clear = int(np.sum(pts[:, 2] >= 10.0))
+    many = not coarse and clear >= FEW_CLEAR and clear >= 0.3 * len(pts)
     if not coarse:
         return ([], many) if detail else []
     lead = 1024

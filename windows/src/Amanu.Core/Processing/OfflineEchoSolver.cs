@@ -414,8 +414,14 @@ public static class OfflineEchoSolver
         var all = GccPoints(mic, far, 2.0, 1.0, 0.6, cancellationToken);
         var coarse = Sections(all, 24.0);
         // Pure noise gives a peak about 6 times the median; an echo, 10 times and more. Many
-        // clear peaks that no line explains mean a recording that joins many devices.
-        if (coarse.Count == 0) return (coarse, all.Length > 0 && all.Count(p => p.Sharpness >= 10.0) >= 0.3 * all.Length);
+        // clear peaks that no line explains mean a recording that joins many devices. A few of
+        // them do not: in a meeting in one room, or when the call was played on another device,
+        // the call track holds only the PC's own short sounds, and there is no echo to solve.
+        if (coarse.Count == 0)
+        {
+            var clear = all.Count(p => p.Sharpness >= 10.0);
+            return (coarse, clear >= FewClearPeaks && clear >= 0.3 * all.Length);
+        }
         const int lead = 1024;
         var warped = new WarpedTrack(far, coarse, mic.Length, lead);
         var points = GccPoints(mic, warped, 8.0, 4.0, 2.0 * lead / SampleRate, cancellationToken);
@@ -435,6 +441,9 @@ public static class OfflineEchoSolver
         }
         return (fine, false);
     }
+
+    /// <summary>Fewer 2 s windows (one a second) with a clear echo peak than this are a few sounds, not a call.</summary>
+    private const int FewClearPeaks = 30;
 
     private readonly record struct DelayPoint(double Time, double Lag, double Sharpness);
 
