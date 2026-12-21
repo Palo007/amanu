@@ -26,6 +26,9 @@ public sealed class WindowsAudioCapture : IAudioCapture, ILiveAudioSource
 {
     private WasapiRecorder? microphone;
     private WasapiRecorder? system;
+    private WasapiRecorder? callApp;      // the call app's own sound, beside the default device's
+    private CallTrackSource source = new();
+    private SilentCallWatch? silence;
     private TrackWriter? microphoneTrack;
     private TrackWriter? systemTrack;
     private long startedAt100ns;
@@ -40,6 +43,9 @@ public sealed class WindowsAudioCapture : IAudioCapture, ILiveAudioSource
 
     /// <summary>A track stopped delivering audio because its device went away; the recording carries on with the other.</summary>
     public event EventHandler<string>? TrackLost;
+
+    /// <summary>The other side of a call has been silent for minutes; said once per recording.</summary>
+    public event EventHandler? CallSilent;
 
     /// <remarks>
     /// Runs on the thread pool: a recorder built on the UI thread may hand its
@@ -59,7 +65,9 @@ public sealed class WindowsAudioCapture : IAudioCapture, ILiveAudioSource
             microphone = await new WasapiRecorderBuilder().WithDefaultDeviceStreamRouting().BuildAsync();
             if (processFamily is null)
             {
+                // The default device's sound only, so the call app's own is captured beside it.
                 system = new WasapiRecorderBuilder().WithLoopbackCapture().Build();
+                callApp = await BuildCallAppAsync(session.ProcessFamily, system.WaveFormat).ConfigureAwait(false);
             }
             else
             {
@@ -70,14 +78,33 @@ public sealed class WindowsAudioCapture : IAudioCapture, ILiveAudioSource
                     .BuildAsync();
             }
 
+            source = new CallTrackSource();
+            silence = session.ProcessFamily is null ? null : new SilentCallWatch();
             microphoneTrack = new TrackWriter(session.MicrophoneTrack, microphone.WaveFormat, startedAt100ns);
             systemTrack = new TrackWriter(session.SystemTrack, system.WaveFormat, startedAt100ns);
             microphone.DataAvailable += OnMicrophoneData;
             system.DataAvailable += OnSystemData;
             microphone.RecordingStopped += (_, args) => { if (args.Exception is not null) TrackLost?.Invoke(this, "mic"); };
-            system.RecordingStopped += (_, args) => { if (args.Exception is not null) TrackLost?.Invoke(this, "system"); };
+            system.RecordingStopped += (_, args) =>
+            {
+                if (args.Exception is null) return;
+                if (callApp is null) TrackLost?.Invoke(this, "system");
+                else source.DeviceLost();
+            };
             microphone.StartRecording();
             system.StartRecording();
+            if (callApp is not null)
+            {
+                callApp.DataAvailable += OnCallAppData;
+                try { callApp.StartRecording(); }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    // Only a second source: the recording goes on with the default device.
+                    callApp.DataAvailable -= OnCallAppData;
+                    await callApp.DisposeAsync();
+                    callApp = null;
+                }
+            }
             running = true;
             CaptureStarted?.Invoke(this, EventArgs.Empty);
         }
@@ -101,6 +128,7 @@ public sealed class WindowsAudioCapture : IAudioCapture, ILiveAudioSource
         system.RecordingStopped += (_, _) => systemStopped.TrySetResult();
         microphone.StopRecording();
         system.StopRecording();
+        callApp?.StopRecording();
         try
         {
             await Task.WhenAll(microphoneStopped.Task, systemStopped.Task).WaitAsync(TimeSpan.FromSeconds(8), cancellationToken);
@@ -130,15 +158,46 @@ public sealed class WindowsAudioCapture : IAudioCapture, ILiveAudioSource
         microphoneTrack?.Write(buffer, silent, qpcPosition, invalidTime);
         if (microphone is not null) LiveAudioAvailable?.Invoke(true, buffer, microphone.WaveFormat, silent,
             ((qpcPosition > 0 && !invalidTime ? qpcPosition : TrackWriter.Now100ns()) - startedAt100ns) / 10_000);
+        // The microphone always delivers, so it is the clock; the handler must not hold this thread.
+        if (silence?.Due(ElapsedMs, paused) == true) _ = Task.Run(() => CallSilent?.Invoke(this, EventArgs.Empty));
     }
 
-    private void OnSystemData(ReadOnlySpan<byte> buffer, AudioClientBufferFlags flags, long devicePosition, long qpcPosition)
+    private void OnSystemData(ReadOnlySpan<byte> buffer, AudioClientBufferFlags flags, long devicePosition, long qpcPosition) =>
+        OnCallData(false, buffer, flags, qpcPosition);
+
+    private void OnCallAppData(ReadOnlySpan<byte> buffer, AudioClientBufferFlags flags, long devicePosition, long qpcPosition) =>
+        OnCallData(true, buffer, flags, qpcPosition);
+
+    private void OnCallData(bool fromApp, ReadOnlySpan<byte> buffer, AudioClientBufferFlags flags, long qpcPosition)
     {
+        // Both streams have the default device's format, so the track takes either.
+        if (system?.WaveFormat is not { } format) return;
         var silent = paused || flags.HasFlag(AudioClientBufferFlags.Silent);
         var invalidTime = flags.HasFlag(AudioClientBufferFlags.TimestampError);
+        var atMs = ((qpcPosition > 0 && !invalidTime ? qpcPosition : TrackWriter.Now100ns()) - startedAt100ns) / 10_000;
+        var length = PacketLevel.Milliseconds(buffer.Length, format);
+        var sound = !silent && PacketLevel.HasSound(buffer, format);
+        if (!(fromApp ? source.App(sound, atMs, length) : source.Device(sound, atMs))) return;
+        if (sound) silence?.Heard(length);
         systemTrack?.Write(buffer, silent, qpcPosition, invalidTime);
-        if (system is not null) LiveAudioAvailable?.Invoke(false, buffer, system.WaveFormat, silent,
-            ((qpcPosition > 0 && !invalidTime ? qpcPosition : TrackWriter.Now100ns()) - startedAt100ns) / 10_000);
+        LiveAudioAvailable?.Invoke(false, buffer, format, silent, atMs);
+    }
+
+    /// <summary>The call app's own sound in the default device's format, or null when it cannot be had.</summary>
+    private static async Task<WasapiRecorder?> BuildCallAppAsync(string? processFamily, WaveFormat format)
+    {
+        if (processFamily is null || FindTargetProcess(processFamily) is not { } target) return null;
+        try
+        {
+            return await new WasapiRecorderBuilder()
+                .WithProcessLoopback((uint)target.Id, ProcessLoopbackMode.IncludeTargetProcessTree)
+                .WithFormat(format)
+                .BuildAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return null;      // only a second source: the recording goes on with the default device
+        }
     }
 
     private static Process? FindTargetProcess(string processFamily)
@@ -167,12 +226,19 @@ public sealed class WindowsAudioCapture : IAudioCapture, ILiveAudioSource
             system.DataAvailable -= OnSystemData;
             await system.DisposeAsync();
         }
+        if (callApp is not null)
+        {
+            callApp.DataAvailable -= OnCallAppData;
+            await callApp.DisposeAsync();
+        }
         microphoneTrack?.Dispose();
         systemTrack?.Dispose();
         microphoneTrack = null;
         systemTrack = null;
         microphone = null;
         system = null;
+        callApp = null;
+        silence = null;
         paused = false;
     }
 
@@ -184,6 +250,7 @@ public sealed class WindowsAudioCapture : IAudioCapture, ILiveAudioSource
             {
                 microphone?.StopRecording();
                 system?.StopRecording();
+                callApp?.StopRecording();
             }
             finally
             {
@@ -217,7 +284,7 @@ internal sealed class TrackWriter : IDisposable
     private readonly long origin100ns;
     private readonly byte[] zeros;
     private readonly System.Threading.Channels.Channel<Packet> packets =
-        System.Threading.Channels.Channel.CreateUnbounded<Packet>(new() { SingleReader = true, SingleWriter = true });
+        System.Threading.Channels.Channel.CreateUnbounded<Packet>(new() { SingleReader = true });
     private readonly Task drain;
     private long framesWritten;
     private long lastFlush100ns;
@@ -239,6 +306,7 @@ internal sealed class TrackWriter : IDisposable
     public static long Now100ns() => (long)(Stopwatch.GetTimestamp() * (10_000_000.0 / Stopwatch.Frequency));
 
     /// <summary>Called on the capture thread: copies and queues, nothing more.</summary>
+    /// <remarks>Two capture threads may call it, the default device's and the call app's, when one takes over from the other.</remarks>
     public void Write(ReadOnlySpan<byte> buffer, bool silent, long qpc100ns, bool timestampError)
     {
         var copy = System.Buffers.ArrayPool<byte>.Shared.Rent(Math.Max(1, buffer.Length));

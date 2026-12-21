@@ -140,6 +140,11 @@ public sealed class AmanuRuntime : IAsyncDisposable
                 : T("The call audio stopped; the recording goes on with the microphone. Start a new recording to pick up the new device.",
                     "Звук звонка пропал; запись продолжается с микрофоном. Чтобы подхватить новое устройство, начните запись заново."),
             NotificationKind.Warning);
+        capture.CallSilent += (_, _) => Notify(
+            T("No sound from the other side", "Нет звука с другой стороны"),
+            T("For five minutes the recording has had only your microphone. If others are talking, check which speaker the call app uses.",
+                "Уже пять минут в записи только ваш микрофон. Если собеседники говорят, проверьте, какой динамик выбран в приложении звонка."),
+            NotificationKind.Warning);
         liveTranscription.StatusChanged += (_, status) => LiveStatusChanged?.Invoke(this, status);
 
         try
