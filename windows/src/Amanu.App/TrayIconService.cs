@@ -28,6 +28,14 @@ internal sealed class TrayIconService : IDisposable
     private readonly MenuItem pauseItem = new();
     private readonly MenuItem autoRecordItem = new() { Header = T("Record meetings automatically", "Записывать встречи автоматически"), IsCheckable = true };
     private readonly ContextMenu menu = new();
+    // Never shown. It holds the foreground while the menu is open; see OpenMenu.
+    private readonly HwndSource menuOwner = new(new HwndSourceParameters("Amanu tray menu")
+    {
+        Width = 0,
+        Height = 0,
+        WindowStyle = unchecked((int)0x80000000), // WS_POPUP, and not WS_VISIBLE
+        ExtendedWindowStyle = 0x80, // WS_EX_TOOLWINDOW: not in Alt+Tab
+    });
     private readonly System.Windows.Threading.DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
 
     public TrayIconService(AmanuRuntime runtime, StatusWindow window)
@@ -112,10 +120,13 @@ internal sealed class TrayIconService : IDisposable
     {
         Refresh();
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
-        menu.IsOpen = true;
-        // Windows closes a popup on an outside click only when it is in the
+        // Windows closes a popup on an outside click only when its app is in the
         // foreground, and a menu opened from the tray is not until it is told.
-        if (PresentationSource.FromVisual(menu) is HwndSource source) SetForegroundWindow(source.Handle);
+        // Do this before the menu opens, and not with the menu's own window: when
+        // an Amanu window is active, moving the foreground away from it after the
+        // menu is open makes WPF close the menu at once.
+        SetForegroundWindow(menuOwner.Handle);
+        menu.IsOpen = true;
     }
 
     private void Refresh()
@@ -145,6 +156,7 @@ internal sealed class TrayIconService : IDisposable
         runtime.NotificationRequested -= OnNotification;
         icon.Visible = false;
         icon.Dispose();
+        menuOwner.Dispose();
         idleIcon.Dispose();
         recordingIcon.Dispose();
         pausedIcon.Dispose();
