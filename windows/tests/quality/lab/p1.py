@@ -9,7 +9,7 @@ Q = lab.Q
 exe, src, model, variant = sys.argv[1:5]
 target = os.path.join(tempfile.mkdtemp(prefix="parity-"), "run")
 subprocess.run([exe, "--measure-transcription", src, target, "auto"], env=dict(os.environ, AMANU_MEASURE_ECHO=model, AMANU_MEASURE_KEEP_ECHO="1"), check=True)
-app = Q.read_mono(os.path.join(target, ".echo-kept", "mic.wav"))
+app = Q.read_mono(Q.kept_mic(Q.Path(target)))
 mic, far = Q.read_mono(os.path.join(src, "mic.wav")), Q.read_mono(os.path.join(src, "system.wav"))
 ref = pipeline.VARIANTS[variant](mic, far[:len(mic)] if len(far) >= len(mic) else np.pad(far, (0, len(mic) - len(far))))
 n = min(len(app), len(ref))

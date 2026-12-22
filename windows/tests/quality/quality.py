@@ -505,8 +505,8 @@ def run(args):
         state = "ok" if result.returncode == 0 else f"FAILED exit {result.returncode}"
         say(f"[{k}/{len(jobs)}] {folder.name} {mode}: {state} in {seconds:.0f} s")
         # The run folder gets copies of the input tracks; scoring reads the originals, so drop
-        # them, and the kept call track, to keep a full run near 2 GB instead of 5.
-        for copy in list(target.glob("*.wav")) + [target / ".echo-kept" / "system.wav"]:
+        # them to keep a full run near 2 GB instead of 5. The app no longer keeps the call track.
+        for copy in target.glob("*.wav"):
             copy.unlink(missing_ok=True)
         save_audio_metrics(target, folder, mode, args.keep_audio)
         if result.returncode != 0 and (target / "measure.error").exists():
@@ -534,11 +534,17 @@ def timing(folder: Path, stage: str) -> float | None:
     return None
 
 
+def kept_mic(folder: Path) -> Path:
+    """The cleaned mic the app kept: FLAC now, a WAV in runs made before it."""
+    flac = folder / ".echo-kept" / "mic.flac"
+    return flac if flac.exists() else folder / ".echo-kept" / "mic.wav"
+
+
 def cleaned_mic(run_folder: Path, recording: Path, mode: str) -> np.ndarray | None:
     raw = read_mono(recording / "mic.wav")
     if mode == "off":
         return raw
-    kept = run_folder / ".echo-kept" / "mic.wav"
+    kept = kept_mic(run_folder)
     if not kept.exists():
         return None
     out = read_mono(kept)
@@ -652,7 +658,7 @@ def save_audio_metrics(target: Path, recording: Path, mode: str, keep_audio: boo
     again. With the numbers saved, `report` needs no audio, and `--keep-audio` keeps the copy
     for a study that reads it."""
     truth = json.loads((recording / "truth.json").read_text(encoding="utf-8"))
-    kept = target / ".echo-kept" / "mic.wav"
+    kept = kept_mic(target)
     if truth["kind"] not in ("echo", "aec-real") or not (target / "transcript.json").exists():
         return
     if mode != "off" and not kept.exists():
@@ -830,7 +836,7 @@ def main():
     parser.add_argument("--modes", help="run: comma-separated echo models, or 'all'; needed when echo calls are in the plan")
     parser.add_argument("--yes", action="store_true", help="run: start a plan that takes more than an hour")
     parser.add_argument("--keep-audio", action="store_true",
-                        help="run: keep each job's cleaned mic (.echo-kept/mic.wav, about 6 MB) after scoring it")
+                        help="run: keep each job's cleaned mic (.echo-kept/mic.flac, about 1.5 MB) after scoring it")
     parser.add_argument("--update-baseline", action="store_true", help="check: write this run as the new baseline")
     args = parser.parse_args()
     if args.command == "prepare":

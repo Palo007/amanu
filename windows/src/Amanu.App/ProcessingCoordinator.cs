@@ -786,7 +786,7 @@ public sealed class ProcessingCoordinator : IAsyncDisposable
         // Echo removal hears only the two tracks, so a copy kept from an earlier
         // pass is what a fresh run would make; the call track then waits for
         // recognition as usual, since there is no echo removal to overlap.
-        if (keep && OfflineEchoAudio.TryReuse(directory, model) is { } reused)
+        if (keep && OfflineEchoAudio.TryReuse(directory, audio, model, cancellationToken) is { } reused)
         {
             await File.AppendAllTextAsync(log, $"{DateTimeOffset.UtcNow:O} reusing the echo-cleaned audio kept from an earlier pass; echo removal skipped{Environment.NewLine}", cancellationToken).ConfigureAwait(false);
             WriteLedger(directory, ReadLedger(directory) with { AudioEchoCancellation = reused.Echo });
@@ -850,7 +850,7 @@ public sealed class ProcessingCoordinator : IAsyncDisposable
         if (keep)
         {
             // A copy that could not be kept still serves this pass; the next one cleans the mic again.
-            try { prepared = OfflineEchoAudio.Keep(prepared, directory, echoRecord, cancellationToken); }
+            try { OfflineEchoAudio.Keep(prepared, directory, echoRecord, cancellationToken); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 await File.AppendAllTextAsync(log, $"{DateTimeOffset.UtcNow:O} echo-cleaned audio not kept — {exception.Message}{Environment.NewLine}", cancellationToken).ConfigureAwait(false);

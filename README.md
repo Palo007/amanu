@@ -575,10 +575,13 @@ before using this example offline.
   the transcript than the engine does. `windows/ECHO_REMOVAL.md` describes each
   echo model.
 - `keep_echo_cleaned_audio` (Windows, on by default) keeps the echo-cleaned mic
-  and its aligned call track in the session's hidden `.echo-kept` folder, as
-  16-bit audio (about 230 MB per hour). "Transcribe again" then reuses it and
-  skips echo removal; only the provider answers are thrown away. A different
-  LocalVQE revision or model cleans the mic again. Turned off, the next
+  in the session's hidden `.echo-kept` folder as `mic.flac`, lossless 16-bit
+  audio of about 30 MB per hour. The call track is not kept: echo removal does
+  not change it, so it is made again from the recording. "Transcribe again"
+  then reuses the mic and skips echo removal; only the provider answers are
+  thrown away. A different LocalVQE revision or model cleans the mic again and
+  replaces the kept copy. A folder kept as WAV by an earlier version is reused
+  and turned into FLAC on the next re-transcription. Turned off, the next
   re-transcription deletes the kept copy.
 - `transcription.level_normalization` (Windows, `off` by default): `auto`
   brings quiet or loud speech in a copy of each track toward −20 dBFS before

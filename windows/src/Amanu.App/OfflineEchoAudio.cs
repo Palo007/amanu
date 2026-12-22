@@ -39,22 +39,11 @@ public static class OfflineEchoAudio
         /// <summary>The mic was cleaned by the echo solver, not by the model's stream.</summary>
         public bool Solved { get; init; }
 
-        /// <summary>
-        /// Audio kept in <see cref="KeptFolder"/> for later passes. Nothing that
-        /// cleans up after one pass removes it; only a re-transcription with
-        /// keep_echo_cleaned_audio off does, through <see cref="Clear"/>.
-        /// </summary>
-        public bool Kept { get; init; }
-
         /// <summary>The derived audio goes; the provider caches beside it stay for a retry.</summary>
-        public void RemoveAudio()
-        {
-            if (!Kept) OfflineEchoAudio.RemoveAudio(Directory);
-        }
+        public void RemoveAudio() => OfflineEchoAudio.RemoveAudio(Directory);
 
         public void Delete()
         {
-            if (Kept) return;
             try { if (IODirectory.Exists(Directory)) IODirectory.Delete(Directory, recursive: true); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         }
@@ -189,7 +178,14 @@ public static class OfflineEchoAudio
     /// does not change this track, so recognition can start on it while the mic is
     /// cleaned. Only the tail (silence up to the longer track) is left out.
     /// </summary>
-    public static void PrepareSystemOnly(SessionAudio audio, string destination, CancellationToken cancellationToken)
+    public static void PrepareSystemOnly(SessionAudio audio, string destination, CancellationToken cancellationToken) =>
+        WriteSystem(audio, destination, null, cancellationToken);
+
+    /// <summary>
+    /// The aligned system track, cut or padded with silence to <paramref name="frames"/>
+    /// when that is given, which is what <see cref="Prepare"/> writes.
+    /// </summary>
+    private static void WriteSystem(SessionAudio audio, string destination, long? frames, CancellationToken cancellationToken)
     {
         if (!audio.BothSides) throw new InvalidOperationException("Needs both the mic and the system track.");
         var start = Math.Min(audio.MicrophoneOffsetMs, audio.SystemOffsetMs);
@@ -198,18 +194,28 @@ public static class OfflineEchoAudio
         var samples = AudioPreprocessor.Mono16k(reader);
         using var writer = new WaveFileWriter(destination, WaveFormat.CreateIeeeFloatWaveFormat(EchoCanceller.SampleRate, 1));
         var buffer = new float[OfflineEcho.WindowSamples];
-        for (var remaining = lead; remaining > 0;)
+        var left = frames ?? long.MaxValue;
+        void Silence(long count)
         {
-            var count = (int)Math.Min(remaining, buffer.Length);
-            writer.Write(MemoryMarshal.AsBytes(new ReadOnlySpan<float>(new float[count])));
-            remaining -= count;
+            for (var remaining = count; remaining > 0;)
+            {
+                var part = (int)Math.Min(remaining, buffer.Length);
+                writer.Write(MemoryMarshal.AsBytes(new ReadOnlySpan<float>(new float[part])));
+                remaining -= part;
+            }
         }
+        var silence = Math.Min(lead, left);
+        Silence(silence);
+        left -= silence;
         int read;
-        while ((read = samples.Read(buffer.AsSpan())) > 0)
+        while (left > 0 && (read = samples.Read(buffer.AsSpan())) > 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            writer.Write(MemoryMarshal.AsBytes(buffer.AsSpan(0, read)));
+            var count = (int)Math.Min(read, left);
+            writer.Write(MemoryMarshal.AsBytes(buffer.AsSpan(0, count)));
+            left -= count;
         }
+        if (frames is not null) Silence(left);
     }
 
     /// <summary>
@@ -260,14 +266,24 @@ public static class OfflineEchoAudio
 
     private const string KeptManifest = "kept.json";
 
+    /// <summary>The cleaned mic in the kept folder.</summary>
+    public const string KeptMicrophone = "mic.flac";
+
+    // What earlier versions kept: the mic and the call track as 16-bit WAV, four
+    // times the size. Reused as they are, and turned into the FLAC on the way.
+    private const string LegacyMicrophone = "mic.wav";
+    private const string LegacySystem = "system.wav";
+
     private sealed record KeptManifestData(int OffsetMs, long Frames, bool ModelRan, EchoCancellationRecord Echo);
 
     /// <summary>
-    /// Moves a pass's cleaned tracks into <see cref="KeptFolder"/> as 16-bit PCM,
-    /// half the size of the float copy and well past what recognition can tell
-    /// apart, and returns them as the audio to hear. The pass's own folder goes.
+    /// Keeps a pass's cleaned mic in <see cref="KeptFolder"/> as 16-bit FLAC:
+    /// lossless, so a later pass hears exactly what this one heard, at about a
+    /// quarter of the size of the WAV. The call track is not kept, because echo
+    /// removal does not change it and <see cref="TryReuse"/> makes it again from
+    /// the recording. The pass goes on with its own folder, which it cleans up as usual.
     /// </summary>
-    public static Result Keep(Result prepared, string sessionDirectory, EchoCancellationRecord echo, CancellationToken cancellationToken)
+    public static void Keep(Result prepared, string sessionDirectory, EchoCancellationRecord echo, CancellationToken cancellationToken)
     {
         var kept = Path.Combine(sessionDirectory, KeptFolder);
         var partial = kept + ".partial";
@@ -276,8 +292,7 @@ public static class OfflineEchoAudio
         info.Attributes |= FileAttributes.Hidden;
         try
         {
-            ToPcm16(prepared.Microphone, Path.Combine(partial, "mic.wav"), cancellationToken);
-            ToPcm16(prepared.System, Path.Combine(partial, "system.wav"), cancellationToken);
+            ToFlac(prepared.Microphone, Path.Combine(partial, KeptMicrophone), cancellationToken);
             var gate = Path.Combine(prepared.Directory, GateFile);
             if (File.Exists(gate)) File.Copy(gate, Path.Combine(partial, GateFile));
             File.WriteAllText(Path.Combine(partial, KeptManifest),
@@ -291,19 +306,22 @@ public static class OfflineEchoAudio
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
             throw;
         }
-        prepared.Delete();
-        return prepared with { Directory = kept, Microphone = Path.Combine(kept, "mic.wav"), System = Path.Combine(kept, "system.wav"), Kept = true };
     }
 
     /// <summary>
-    /// The audio an earlier pass kept, with what processing.json said about it
-    /// then, or null when there is none or it was made by another LocalVQE
-    /// revision or model — those would clean the mic differently.
+    /// The audio an earlier pass kept, made ready to hear in the pass's own work
+    /// folder: the mic decoded from the kept FLAC, the call track made again from
+    /// the recording at the same alignment. Null when there is none, when it is
+    /// damaged, or when it was made by another LocalVQE revision or model — those
+    /// would clean the mic differently.
     /// </summary>
-    public static (Result Audio, EchoCancellationRecord Echo)? TryReuse(string sessionDirectory, LocalVqeModel? model = null)
+    public static (Result Audio, EchoCancellationRecord Echo)? TryReuse(string sessionDirectory, SessionAudio audio, LocalVqeModel? model = null, CancellationToken cancellationToken = default)
     {
         model ??= LocalVqeAssets.Default;
+        if (!audio.BothSides) return null;
         var kept = Path.Combine(sessionDirectory, KeptFolder);
+        string? work = null;
+        var completed = false;
         try
         {
             var manifest = Path.Combine(kept, KeptManifest);
@@ -311,40 +329,86 @@ public static class OfflineEchoAudio
             var data = JsonSerializer.Deserialize<KeptManifestData>(File.ReadAllText(manifest));
             if (data is null || data.Echo.Processor != model.ProcessorVersion) return null;
             if (data.ModelRan && data.Echo.ModelSha256 != model.Sha256) return null;
-            var result = new Result(kept, Path.Combine(kept, "mic.wav"), Path.Combine(kept, "system.wav"), data.OffsetMs, data.Frames, data.ModelRan) { Kept = true };
-            foreach (var path in new[] { result.Microphone, result.System })
+
+            var flac = Path.Combine(kept, KeptMicrophone);
+            var legacy = Path.Combine(kept, LegacyMicrophone);
+            var fromFlac = File.Exists(flac);
+            if (fromFlac)
             {
-                if (!File.Exists(path)) return null;
-                using var check = new WaveFileReader(path);
+                if (FlacReader.ReadInfo(flac).TotalSamples != data.Frames) return null;
+            }
+            else if (File.Exists(legacy))
+            {
+                using var check = new WaveFileReader(legacy);
                 if (check.SampleCount != data.Frames) return null;
             }
+            else return null;
+
+            work = WorkDirectory(audio, model);
+            IODirectory.CreateDirectory(work).Attributes |= FileAttributes.Hidden;
+            RemoveAudio(work);
+            var result = new Result(work, Path.Combine(work, "mic.wav"), Path.Combine(work, "system.wav"), data.OffsetMs, data.Frames, data.ModelRan);
+            if (fromFlac) FromFlac(flac, result.Microphone, cancellationToken);
+            else File.Copy(legacy, result.Microphone);
+            WriteSystem(audio, result.System, data.Frames, cancellationToken);
+            using (var check = new WaveFileReader(result.Microphone))
+                if (check.SampleCount != data.Frames) return null;
+            var gate = Path.Combine(kept, GateFile);
+            if (File.Exists(gate)) File.Copy(gate, Path.Combine(work, GateFile), overwrite: true);
+            if (!fromFlac)
+            {
+                // An older pass's WAVs: the same mic as FLAC, and the call track is not needed.
+                ToFlac(legacy, flac + ".partial", cancellationToken);
+                File.Move(flac + ".partial", flac, overwrite: true);
+                File.Delete(legacy);
+                File.Delete(Path.Combine(kept, LegacySystem));
+            }
+            completed = true;
             return (result, data.Echo);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or FormatException or InvalidDataException)
         {
             return null;
         }
+        finally
+        {
+            if (!completed && work is not null) RemoveAudio(work);
+        }
     }
 
-    private static void ToPcm16(string source, string destination, CancellationToken cancellationToken)
+    /// <summary>A WAV of any sample format to 16-bit FLAC, rounded as a 16-bit WAV would be.</summary>
+    private static void ToFlac(string source, string destination, CancellationToken cancellationToken)
     {
         using var reader = new WaveFileReader(source);
         var samples = reader.ToSampleProvider();
-        using var writer = new WaveFileWriter(destination, new WaveFormat(EchoCanceller.SampleRate, 16, 1));
-        var buffer = new float[OfflineEcho.WindowSamples];
-        var pcm = new byte[buffer.Length * 2];
-        int read;
-        while ((read = samples.Read(buffer.AsSpan())) > 0)
+        using var file = new FileStream(destination, FileMode.Create, FileAccess.ReadWrite, FileShare.None, 1 << 16);
+        using (var writer = new FlacWriter(file, reader.WaveFormat.SampleRate))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            for (var index = 0; index < read; index++)
+            var buffer = new float[OfflineEcho.WindowSamples];
+            var pcm = new short[buffer.Length];
+            int read;
+            while ((read = samples.Read(buffer.AsSpan())) > 0)
             {
-                var value = (short)Math.Round(Math.Clamp(buffer[index], -1f, 1f) * short.MaxValue);
-                pcm[index * 2] = (byte)value;
-                pcm[index * 2 + 1] = (byte)(value >> 8);
+                cancellationToken.ThrowIfCancellationRequested();
+                for (var index = 0; index < read; index++)
+                    pcm[index] = (short)Math.Round(Math.Clamp(buffer[index], -1f, 1f) * short.MaxValue);
+                writer.Write(pcm.AsSpan(0, read));
             }
-            writer.Write(pcm, 0, read * 2);
         }
+    }
+
+    /// <summary>The kept FLAC back to the float WAV recognition and the level stage read.</summary>
+    private static void FromFlac(string source, string destination, CancellationToken cancellationToken)
+    {
+        var rate = FlacReader.ReadInfo(source).SampleRate;
+        using var writer = new WaveFileWriter(destination, WaveFormat.CreateIeeeFloatWaveFormat(rate, 1));
+        var buffer = new float[65536];
+        FlacReader.Read(source, samples =>
+        {
+            // The same scale NAudio reads a 16-bit WAV at, so the reused mic matches the one kept as WAV before.
+            for (var index = 0; index < samples.Length; index++) buffer[index] = samples[index] / 32768f;
+            writer.Write(MemoryMarshal.AsBytes(buffer.AsSpan(0, samples.Length)));
+        }, cancellationToken);
     }
 
     private static void RemoveAudio(string work)
