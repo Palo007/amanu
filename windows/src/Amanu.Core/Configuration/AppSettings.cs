@@ -97,6 +97,10 @@ public sealed class AppSettings
     [JsonPropertyName("taskbar_icon")]
     public bool TaskbarIcon { get; set; } = true;
 
+    /// <summary>A null in the file means the default: this is read before there is a window to say anything in.</summary>
+    [JsonPropertyName("appearance")]
+    public AppearanceSettings Appearance { get; set => field = value ?? new(); } = new();
+
     [JsonPropertyName("on_stop")]
     public CommandHook? OnStop { get; set; }
 
@@ -137,6 +141,25 @@ public sealed class AppSettings
 
     public AppSettings Clone() =>
         JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this, JsonOptions), JsonOptions)!;
+}
+
+/// <summary>The colours of Amanu's own windows.</summary>
+public sealed class AppearanceSettings
+{
+    /// <summary>"auto" follows Windows between "light" and "dark"; "custom" is mixed from <see cref="Colors"/>.</summary>
+    public static readonly IReadOnlyList<string> Themes =
+        ["auto", "light", "dark", "dusk", "ocean", "forest", "graphite", "rose", "mint", "custom"];
+
+    [JsonPropertyName("theme")]
+    public string Theme { get; set; } = "auto";
+
+    /// <summary>Three colours as #RRGGBB, strongest first; empty until someone mixes their own.</summary>
+    [JsonPropertyName("colors")]
+    public List<string> Colors { get; set => field = value ?? []; } = [];
+
+    /// <summary>Whether the person's own colours glow on a light ground rather than a dark one.</summary>
+    [JsonPropertyName("custom_light")]
+    public bool CustomLight { get; set; }
 }
 
 public sealed class AutoRecordSettings

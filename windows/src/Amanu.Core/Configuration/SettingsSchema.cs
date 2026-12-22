@@ -30,8 +30,8 @@ public enum SettingKind
 /// the chosen option under the help, so the help need not walk through every option.
 /// </param>
 /// <param name="AskedInSetup">
-/// True when the setup form already asks this fully. Those are left out of the
-/// Advanced tab, which is the tab's premise: it is what setup does not ask. Asked
+/// True when the setup form, or the Appearance tab, already asks this fully. Those
+/// are left out of the Advanced tab, which is the tab's premise: it is what the others do not ask. Asked
 /// twice in one window, in two vocabularies, they were two controls a person had
 /// to work out were the same control.
 /// </param>
@@ -382,6 +382,20 @@ public static class SettingsSchema
                     ["en"] = T("English.", "Английский."),
                     ["ru"] = T("Russian.", "Русский."),
                 }),
+            new("appearance.theme",
+                T("Theme", "Тема"),
+                T("The colors of Amanu's windows. auto follows Windows; custom uses your own three colors.",
+                  "Цвета окон Amanu. auto — как в Windows; custom — ваши три цвета."),
+                SettingKind.Choice, Options: AppearanceSettings.Themes, AskedInSetup: true),
+            new("appearance.colors",
+                T("Your own colors", "Ваши цвета"),
+                T("Three colors as #RRGGBB, strongest first, for the custom theme.",
+                  "Три цвета в виде #RRGGBB, сначала самый сильный, для темы custom."),
+                SettingKind.List, DescribedAs: T("the colors of Aurora", "цвета темы «Сияние»"), AskedInSetup: true),
+            new("appearance.custom_light",
+                T("Your colors on a light background", "Ваши цвета на светлом фоне"),
+                T("Off, they glow on a dark one.", "Выключено — на тёмном."),
+                SettingKind.Toggle, AskedInSetup: true),
             new("start_at_login",
                 T("Start when you sign in", "Запускать при входе в Windows"),
                 T("So a meeting is never missed because nobody opened Amanu.",

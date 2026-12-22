@@ -129,7 +129,7 @@ internal sealed class SlackCard : Window
         stack.Children.Add(buttons);
         stack.Children.Add(done);
         var frame = new Border { BorderThickness = new Thickness(1), Child = stack }
-            .Brush(Border.BackgroundProperty, "SolidBackgroundFillColorBaseBrush")
+            .Brush(Border.BackgroundProperty, Look.Aurora)
             .Brush(Border.BorderBrushProperty, "SurfaceStrokeColorDefaultBrush");
         Content = frame;
     }

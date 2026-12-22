@@ -70,6 +70,7 @@ internal sealed class RecordingsWindow : Window
         MinHeight = 520;
         Ui.FitToWorkArea(this, 1040, 760);
         Icon = App.WindowIcon;
+        Look.Dress(this);
 
         grid.Columns.Add(Column(T("When", "Когда"), nameof(Row.When), 140));
         grid.Columns.Add(Column(T("Meeting", "Встреча"), nameof(Row.Meeting), 0));

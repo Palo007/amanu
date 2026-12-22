@@ -62,6 +62,20 @@ dotnet publish src\Amanu.App\Amanu.App.csproj -c Release -r win-x64 --self-conta
 The version comes from the root `VERSION` file; pass it, so the exe carries the
 same version as the release.
 
+## Seeing the windows
+
+`WindowShots` in `tests/Amanu.Live.Tests` renders every window to PNG in light and
+dark, the main window in every theme (`theme-*.png`), and photographs the caption bar on the screen. It runs only when
+`AMANU_SHOTS` names a folder:
+
+```powershell
+$env:AMANU_SHOTS = "$env:TEMP\amanu-shots"; dotnet test tests\Amanu.Live.Tests --filter WindowShots
+```
+
+To try a Debug build beside the installed Amanu, set `AMANU_TEST_DATA` to an empty
+folder with its own `config.json`, and set `recordings_dir` in that file. Without
+it, the test copy uses the real recordings folder.
+
 ## Portable zip
 
 The fork ships a zip, not the Velopack installer: zip the whole of

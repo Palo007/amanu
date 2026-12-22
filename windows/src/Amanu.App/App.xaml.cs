@@ -15,6 +15,7 @@ public partial class App : System.Windows.Application
 
     private static AmanuRuntime? runtime;
     private static StatusWindow? status;
+    private static CaptionWindow? captions;
     private static TrayIconService? tray;
     private static RecordingsWindow? recordings;
     private static SettingsWindow? settings;
@@ -86,15 +87,14 @@ public partial class App : System.Windows.Application
             WriteCrashLog(args.Exception);
         };
 
-#pragma warning disable WPF0001 // The Fluent theme is marked for evaluation in .NET 10; it is the Windows 11 look for WPF.
-        ThemeMode = ThemeMode.System;
-#pragma warning restore WPF0001
         base.OnStartup(e);
         WindowIcon = LoadIcon();
         runtime = AmanuRuntime.Create();
+        Look.Start(this, runtime);
         var background = e.Args.Contains("--background", StringComparer.OrdinalIgnoreCase);
 
-        status = new StatusWindow(runtime);
+        captions = new CaptionWindow(runtime);
+        status = new StatusWindow(runtime, captions);
         MainWindow = status;
         tray = new TrayIconService(runtime, status);
         runtime.SlackOfferReady += (_, directory) => Dispatcher.InvokeAsync(() => SlackCard.ShowAsync(directory));
@@ -258,6 +258,7 @@ public partial class App : System.Windows.Application
     public static async Task QuitAsync()
     {
         await TearDownAsync();
+        captions?.AllowClose();
         status?.AllowClose();
         Current.Shutdown();
     }

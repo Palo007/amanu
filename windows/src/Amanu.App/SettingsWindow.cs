@@ -7,13 +7,14 @@ using HorizontalAlignment = System.Windows.HorizontalAlignment;
 namespace Amanu.App;
 
 /// <summary>
-/// Settings: the setup form as its first tab and the Advanced tab beside it, with
-/// the file they both write named at the bottom.
+/// Settings: the setup form as its first tab, Appearance and Advanced beside it, with
+/// the file they all write named at the bottom.
 /// </summary>
 internal sealed class SettingsWindow : Window
 {
     private readonly AmanuRuntime runtime;
     private readonly SetupForm form;
+    private readonly AppearanceForm appearance;
     private readonly AdvancedSettings advanced;
     private readonly TextBlock problems = Ui.Status("", Ui.Caution);
     private readonly TabControl tabs = new() { Margin = new Thickness(12, 8, 12, 0) };
@@ -26,10 +27,13 @@ internal sealed class SettingsWindow : Window
         MinHeight = 480;
         Ui.FitToWorkArea(this, 860, 820);
         Icon = App.WindowIcon;
+        Look.Dress(this);
 
         form = new SetupForm(runtime, showsConfigProblems: false);
+        appearance = new AppearanceForm(runtime);
         advanced = new AdvancedSettings(runtime);
         tabs.Items.Add(new TabItem { Header = T("Setup", "Настройка"), Content = Ui.Scroll(form.View) });
+        tabs.Items.Add(new TabItem { Header = T("Appearance", "Внешний вид"), Content = Ui.Scroll(appearance.View) });
         tabs.Items.Add(new TabItem { Header = T("Advanced", "Дополнительно"), Content = Ui.Scroll(advanced.View) });
 
         var footer = new DockPanel { Margin = new Thickness(Ui.Gutter, 10, Ui.Gutter, 14), LastChildFill = true };
@@ -61,6 +65,7 @@ internal sealed class SettingsWindow : Window
         {
             runtime.SettingsChanged -= OnSettingsChanged;
             form.Detach();
+            appearance.Detach();
             advanced.Detach();
         };
         ShowProblems();
@@ -71,7 +76,7 @@ internal sealed class SettingsWindow : Window
 
     private void OnSettingsChanged(object? sender, EventArgs e) => Dispatcher.InvokeAsync(ShowProblems);
 
-    /// <summary>Said once, under both tabs, rather than at the top of one of them.</summary>
+    /// <summary>Said once, under all tabs, rather than at the top of one of them.</summary>
     private void ShowProblems()
     {
         var list = runtime.ConfigProblems;
@@ -104,6 +109,7 @@ internal sealed class SetupWindow : Window
         MinHeight = 480;
         Ui.FitToWorkArea(this, 860, 820);
         Icon = App.WindowIcon;
+        Look.Dress(this);
 
         form = new SetupForm(runtime);
         var footer = new DockPanel { Margin = new Thickness(Ui.Gutter, 12, Ui.Gutter, 14) };
@@ -151,6 +157,7 @@ internal sealed class AboutWindow : Window
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Icon = App.WindowIcon;
+        Look.Dress(this);
         var stack = new StackPanel { Margin = new Thickness(32, 24, 32, 24), MaxWidth = 380 };
         stack.Children.Add(new System.Windows.Controls.Image { Source = App.WindowIcon, Width = 64, Height = 64, HorizontalAlignment = HorizontalAlignment.Left });
         var name = Ui.Title("Amanu");

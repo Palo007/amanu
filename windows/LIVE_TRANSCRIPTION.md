@@ -9,6 +9,19 @@ ready. Starting a recording reuses the loaded decoders, including a load already
 in progress. Stopping resets decoder context and keeps the models ready for the
 next recording; disabling live transcription or quitting releases them.
 
+## The caption bar
+
+The captions stand in a window of their own at the bottom of the screen
+(`CaptionWindow.cs`), over other programs, while a recording runs. The bar never
+takes the focus. Drag it to move it, pull a side to widen it, double-click it to
+put it back. Its buttons appear under the pointer: text size, visible or hidden in
+screen sharing (hidden is the default), the whole transcript so far, and hide. Its
+place and look are kept in `captions.json` in the data folder. After 15 seconds
+without speech it folds to one line.
+
+It is not a layered (`AllowsTransparency`) window, because Windows 10 refuses to
+keep those out of screen sharing.
+
 Microphone and system audio each have a persistent CPU model and decoder in a
 separate child process. A native decoder failure stops live recognition while
 the main process continues writing both recording tracks. Each decoder uses up

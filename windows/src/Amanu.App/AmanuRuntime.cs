@@ -67,6 +67,7 @@ public sealed class AmanuRuntime : IAsyncDisposable
         RecoveredSessionCount = recovered.Count;
 
         capture = new WindowsAudioCapture();
+        capture.LiveAudioAvailable += (microphone, data, format, silent, _) => Sound.Add(microphone, data, format, silent);
         coordinator = new RecordingCoordinator(sessions, new AutoRecordPolicy(Options(settings)), capture,
             () => Settings.SystemAudio == "all");
         activityMonitor = new CallActivityMonitor(Matcher(settings));
@@ -193,6 +194,8 @@ public sealed class AmanuRuntime : IAsyncDisposable
     public AutoRecordPolicy AutoRecord => coordinator.Policy;
     public bool IsProcessing => processing.IsBusy;
     public string LiveStatus => liveTranscription.Status;
+    /// <summary>How loud both sides of the recording are, for the picture in the main window.</summary>
+    internal SoundMeter Sound { get; } = new();
     public LanguageModels LanguageModels => processing.LanguageModels;
     public HttpClient Http => httpClient;
 
