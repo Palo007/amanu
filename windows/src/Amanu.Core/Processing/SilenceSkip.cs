@@ -12,6 +12,15 @@ public static class SilenceSkip
 {
     /// <summary>A block is quiet when its level is under the floor plus this.</summary>
     public const double MarginDb = 6;
+    /// <summary>
+    /// With a floor above <see cref="NoisyFloorDb"/> and less than this between the floor and the loudest
+    /// blocks, speech and noise are too close to tell apart by level, and nothing is left out. In café
+    /// noise as loud as the speaker the skip threw away 82 % of a Slovak track and 60 % of an English one,
+    /// speech included: 85 % and 69 % of the words were wrong, against 17 % and 20 % with all of it heard.
+    /// Tracks of real calls have 22 dB or more.
+    /// </summary>
+    public const double ClearRangeDb = 15;
+    public const double NoisyFloorDb = -60;
     /// <summary>A quiet run must be at least this long (5 s) to be left out.</summary>
     public const int MinRunBlocks = 50;
     /// <summary>Kept on each side of a left-out run (1 s).</summary>
@@ -28,6 +37,7 @@ public static class SilenceSkip
         if (count == 0) return [];
         var levels = SpeechLevels.WindowLevels(blocks);
         var floor = SpeechLevels.Percentile(levels, 0.10);
+        if (floor > NoisyFloorDb && SpeechLevels.Percentile(levels, 0.95) - floor < ClearRangeDb) return [(0, count)];
         var limit = floor + MarginDb;
         var keep = new List<(int From, int To)>();
         var start = 0;

@@ -13,6 +13,9 @@ application and its command line; `make app` wraps the binary in `Amanu.app`.
   there, and the native runtimes exist only in the git-ignored
   `windows/artifacts/publish` — never delete it.
 
+- `windows/tests/quality/README.md` — how transcription accuracy and echo
+  removal are measured, and `windows/ECHO_REMOVAL.md` — what each echo model
+  does. Read both before changing anything between the recording and the text.
 - `docs/pitfalls.md` — the constraints that are not visible from the code that
   depends on them, and the places believed correct on reasoning alone. Read it
   before changing anything about signing, the bundle, or where keys live.

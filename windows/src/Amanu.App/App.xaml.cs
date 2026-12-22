@@ -34,6 +34,11 @@ public partial class App : System.Windows.Application
             Environment.ExitCode = LiveSpeechWorker.Main(arguments);
             return;
         }
+        if (arguments.Length == 4 && arguments[0] == SpeechEngineWorker.Argument)
+        {
+            Environment.ExitCode = SpeechEngineWorker.Main(arguments);
+            return;
+        }
         if (arguments.Length == 6 && arguments[0] == CallDiarizer.Argument)
         {
             Environment.ExitCode = CallDiarizer.Main(arguments);

@@ -984,6 +984,8 @@ public sealed class ProcessingCoordinator : IAsyncDisposable
             timed.Timing = (stage, elapsed, detail) => LogTiming(directory, stage, elapsed, detail);
             timed.PrecomputedSystem = system;
             timed.Progress = progress;
+            timed.SecondModel = MixedLanguage.SecondModel(plan.Local!, ReadText(directory, "transcribe.engine") is not null,
+                current.Transcription.Language, models.IsReady);
         }
         return await local.TranscribeAsync(audio, cancellationToken).ConfigureAwait(false);
     }

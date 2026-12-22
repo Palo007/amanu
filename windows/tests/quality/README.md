@@ -60,6 +60,32 @@ Scores for a mixed call:
 - **Where it breaks**: the noise level at which my WER first passes 1.5 × its clean value
   plus 5 points.
 
+## Two languages in one call
+
+The suite's calls hold one language each. This was measured beside it in December 2026, with
+FLEURS sentences of both languages joined into calls (Parakeet, wrong words per 100):
+
+| Track | Before | After |
+|---|---|---|
+| Slovak and English mixed, 677 words, Parakeet Slovak | 50.1 | 7.2 |
+| Slovak only, 755 words | 7.0 | 7.0 |
+| English only, 762 words, Parakeet Ultra | 5.9 | 5.9 |
+| Slovak in café noise as loud as the speaker | 85.0 | 17.0 |
+| English in the same noise | 69.2 | 20.1 |
+
+- **Mixed** (`MixedLanguage.cs`): in a 60 s chunk Parakeet settles on one language and writes nothing for
+  the other. A chunk with over 5 % of its speech without a word, or a mean token sureness under 0.95, is
+  heard again in pieces cut at pauses, and an unsure piece is heard by the other model too. Cutting every
+  chunk made English worse (4.2 to 5.4). A sureness limit of 0.97 heard half the minutes of 33 real ones
+  again for no gain; the limits here start in about one of five.
+- **Noise** (`SilenceSkip.cs`): the skip took speech for silence when it stood under 6 dB over the noise.
+- **Speed** (`SpeechEngineWorker.cs`): the model is loaded once per track, not once per piece. A real
+  9-minute call took 87 s instead of 146 s, with the same words. `AMANU_ASR_WORKER=0` goes back to
+  transcribe-cli.
+- **VoxLock** (voice isolation, Apache-2.0) was tried and left out: with one other person talking near the
+  microphone it cut English from 98 to 21 and Slovak from 55 to 41, but in café noise it was worse than
+  nothing (Slovak 61 to 73), and it needs almost half the length of the call on this CPU.
+
 ## Regression check
 
 `py quality.py check` compares the last run with `baseline.json` and exits 1 when clean

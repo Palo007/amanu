@@ -263,6 +263,23 @@ public static class AudioPreprocessor
         return pieces;
     }
 
+    /// <summary>The pieces [From, To) of a 16 kHz mono 16-bit file, in 100 ms blocks, as files beside it.</summary>
+    public static IEnumerable<(string Path, long StartMs, long EndMs)> SplitAt(string wave, IReadOnlyList<(int From, int To)> pieces)
+    {
+        using var reader = new WaveFileReader(wave);
+        var blockBytes = (long)SpeechLevels.BlockSamples * reader.WaveFormat.BlockAlign;
+        for (var index = 0; index < pieces.Count; index++)
+        {
+            var (from, to) = pieces[index];
+            var bytes = new byte[Math.Min(reader.Length, to * blockBytes) - from * blockBytes];
+            reader.Position = from * blockBytes;
+            reader.ReadExactly(bytes);
+            var path = $"{wave}.{index:000}.wav";
+            using (var writer = new WaveFileWriter(path, reader.WaveFormat)) writer.Write(bytes, 0, bytes.Length);
+            yield return (path, from * 100L, to * 100L);
+        }
+    }
+
     internal static ISampleProvider Mono16k(ISampleProvider samples)
     {
         if (samples.WaveFormat.Channels == 2)

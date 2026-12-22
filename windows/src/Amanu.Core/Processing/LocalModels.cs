@@ -97,6 +97,12 @@ public static partial class LocalCliResultParser
 public sealed record TimedWord(long StartMs, long EndMs, string Text);
 
 /// <summary>
+/// One piece of audio as the engine heard it. Sureness is the mean token probability, 0 with no
+/// tokens, and null from transcribe-cli, which does not print it.
+/// </summary>
+public sealed record HeardPiece(string Text, IReadOnlyList<TimedWord> Words, double? Sureness);
+
+/// <summary>
 /// Parakeet's words, as the macOS app gets them from FluidAudio's token timings.
 /// transcribe.cpp computes them too but its `--batch-jsonl` leaves them out (as of
 /// v0.2.4), so they are read from the CLI's plain output for one file: a

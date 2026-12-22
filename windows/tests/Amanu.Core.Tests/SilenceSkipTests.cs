@@ -48,6 +48,19 @@ public sealed class SilenceSkipTests
     }
 
     [Fact]
+    public void NothingIsLeftOutWhenTheNoiseIsAsLoudAsTheSpeech()
+    {
+        // Speech 5 dB over a loud floor is under the limit for "quiet", so it would be left out as noise.
+        var noisy = Join(Level(20, -31), Level(60, -26), Level(20, -31));
+        Assert.Equal([(0, noisy.Length)], SilenceSkip.KeepBlocks(noisy));
+        // Clear speech over the same floor: the long noise-only stretch still goes.
+        var clear = Join(Level(20, -31), Level(60, -10), Level(20, -31));
+        Assert.True(SilenceSkip.KeepBlocks(clear).Sum(span => span.To - span.From) < clear.Length);
+        // A track that is only faint hiss still goes, as before.
+        Assert.True(SilenceSkip.KeepBlocks(Level(100, -90)).Sum(span => span.To - span.From) < 1000);
+    }
+
+    [Fact]
     public void LeadingAndTrailingNoiseIsLeftOut()
     {
         var blocks = Join(Level(30, -70), Level(10, -45), Level(30, -70));

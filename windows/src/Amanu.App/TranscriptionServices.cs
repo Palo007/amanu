@@ -164,6 +164,80 @@ public sealed class LocalTranscriptionEngine(ModelManager models, string model, 
     }
 
     /// <summary>
+    /// One track's way to the engine: a process that keeps the model loaded
+    /// (<see cref="SpeechEngineWorker"/>), and transcribe-cli for the rest of the track
+    /// once that process has failed. The CLI knows how to leave a broken GPU for the CPU.
+    /// </summary>
+    private sealed class Ears(string cli, string threads, string? languagePin, TrackTiming timing) : IAsyncDisposable
+    {
+        private SpeechEngineWorker? worker;
+        private bool cliOnly = Environment.GetEnvironmentVariable("AMANU_ASR_WORKER") == "0";
+
+        public async Task<HeardPiece> HearAsync(string modelPath, string wave, CancellationToken cancellationToken)
+        {
+            timing.Runs++;
+            if (!cliOnly)
+            {
+                var backend = BackendFor(cli);
+                worker ??= SpeechEngineWorker.TryStart(cli, backend, threads);
+                if (worker is not null)
+                {
+                    try
+                    {
+                        var heard = await worker.HearAsync(modelPath, wave, languagePin, cancellationToken).ConfigureAwait(false);
+                        timing.Backend = backend + ", one load";
+                        lock (timing.Used) timing.Used.Add(UsedBackend(worker.Log) ?? "unknown");
+                        return heard;
+                    }
+                    catch (IOException) when (!cancellationToken.IsCancellationRequested) { }
+                    await worker.DisposeAsync().ConfigureAwait(false);
+                    worker = null;
+                }
+                cliOnly = true;
+            }
+            var arguments = new List<string> { "-m", modelPath, "--threads", threads, "-q", "--timestamps", "word" };
+            if (!string.IsNullOrWhiteSpace(languagePin)) arguments.AddRange(["--language", languagePin]);
+            arguments.Add(wave);
+            var answer = await RunAsrAsync(cli, arguments, timing, cancellationToken).ConfigureAwait(false);
+            return new HeardPiece(LocalCliWords.FullText(answer), LocalCliWords.Parse(answer), null);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (worker is not null) await worker.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// The second model, loaded when a piece first needs it and shared by the tracks: each model
+    /// takes about 750 MB, and two tracks with two models each would be too much for a small computer.
+    /// </summary>
+    private sealed class SecondEar(string model, string modelPath, Ears ears) : IAsyncDisposable
+    {
+        private readonly SemaphoreSlim turn = new(1, 1);
+
+        public string Model => model;
+
+        public async Task<HeardPiece> HearAsync(string wave, CancellationToken cancellationToken)
+        {
+            await turn.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try { return await ears.HearAsync(modelPath, wave, cancellationToken).ConfigureAwait(false); }
+            finally { turn.Release(); }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await ears.DisposeAsync().ConfigureAwait(false);
+            turn.Dispose();
+        }
+    }
+
+    private SecondEar? OpenSecond(int threads) => SecondModel is { } second && models.CliPath is { } cli
+        ? new SecondEar(second, models.ModelPath(second),
+            new Ears(cli, threads.ToString(System.Globalization.CultureInfo.InvariantCulture), languagePin, new TrackTiming()))
+        : null;
+
+    /// <summary>
     /// The backend that really ran, from transcribe-cli's stderr line
     /// "parakeet: using vulkan backend: Vulkan0" or "using cpu backend (strict)":
     /// "vulkan Vulkan0" or "cpu". Null when the CLI did not say.
@@ -202,10 +276,16 @@ public sealed class LocalTranscriptionEngine(ModelManager models, string model, 
         /// <summary>What transcribe-cli said it really ran on, one entry per kind.</summary>
         public readonly HashSet<string> Used = new(StringComparer.Ordinal);
         public double AudioSeconds;
+        /// <summary>Chunks heard again in pieces, and pieces where the second model's answer was kept.</summary>
+        public int Reheard, SecondKept;
     }
 
-    /// <summary>Threads for each of <paramref name="tracks"/> runs at the same time: an even share, at least one.</summary>
-    public static int ShareThreads(int threads, int tracks) => Math.Max(1, threads / Math.Max(1, tracks));
+    /// <summary>
+    /// Threads for each of <paramref name="tracks"/> runs at the same time: an even share, at least one.
+    /// A track alone gets half, about one thread per processor core: on 16 threads the same six
+    /// minutes took 89 and 100 s, on 8 they took 27 and 49 s (Ryzen 7 5800H, December 2026).
+    /// </summary>
+    public static int ShareThreads(int threads, int tracks) => Math.Max(1, threads / Math.Max(2, tracks));
 
     /// <summary>
     /// The call track's segments, when they were made while the mic was being
@@ -214,10 +294,19 @@ public sealed class LocalTranscriptionEngine(ModelManager models, string model, 
     /// </summary>
     public IReadOnlyList<TranscriptSegment>? PrecomputedSystem { get; set; }
 
+    /// <summary>
+    /// The other of Parakeet Slovak and Parakeet Ultra, for a meeting that may mix the two
+    /// languages, or null (<see cref="MixedLanguage.SecondModel"/>). The caller sets it.
+    /// </summary>
+    public string? SecondModel { get; set; }
+
     /// <summary>One track on its own, under the caller's CPU gate lease.</summary>
-    public Task<IReadOnlyList<TranscriptSegment>> TranscribeTrackAsync(
-        string source, string side, int offsetMs, int threads, CancellationToken cancellationToken) =>
-        TranscribeFileCoreAsync(source, side, offsetMs, threads, new TrackTiming(), cancellationToken);
+    public async Task<IReadOnlyList<TranscriptSegment>> TranscribeTrackAsync(
+        string source, string side, int offsetMs, int threads, CancellationToken cancellationToken)
+    {
+        await using var second = OpenSecond(threads);
+        return await TranscribeFileCoreAsync(source, side, offsetMs, threads, second, new TrackTiming(), cancellationToken).ConfigureAwait(false);
+    }
 
     public async Task<TranscriptDocument> TranscribeAsync(SessionAudio audio, CancellationToken cancellationToken)
     {
@@ -265,13 +354,14 @@ public sealed class LocalTranscriptionEngine(ModelManager models, string model, 
             var threads = ShareThreads(Threads, PrecomputedSystem is null ? pending.Length : tracks.Length);
             // A failed track stops the others; the failure is reported, not their cancellation.
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(cpu.Token);
+            await using var second = OpenSecond(threads);
             var runs = pending.Select(async index =>
             {
                 var (source, side, offsetMs) = tracks[index];
                 var timing = new TrackTiming { Progress = share => Report(index, share) };
                 try
                 {
-                    results[index] = await TranscribeFileCoreAsync(source, side, offsetMs, threads, timing, stop.Token).ConfigureAwait(false);
+                    results[index] = await TranscribeFileCoreAsync(source, side, offsetMs, threads, second, timing, stop.Token).ConfigureAwait(false);
                     Report(index, 1);
                 }
                 catch
@@ -280,7 +370,7 @@ public sealed class LocalTranscriptionEngine(ModelManager models, string model, 
                     throw;
                 }
                 Timing?.Invoke($"asr.{side}", wall.Elapsed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                    $"convert {timing.Convert.TotalSeconds:0.0} s, {timing.Runs} runs, {threads} threads, preempted {preempted}, backend {timing.Backend}, ran on {RanOn(timing.Used)}, audio sent {timing.AudioSeconds:0.0} s"));
+                    $"convert {timing.Convert.TotalSeconds:0.0} s, {timing.Runs} runs, {threads} threads, preempted {preempted}, backend {timing.Backend}, ran on {RanOn(timing.Used)}, audio sent {timing.AudioSeconds:0.0} s, heard again {timing.Reheard}, second model kept {timing.SecondKept}"));
             }).ToArray();
             var all = Task.WhenAll(runs);
             try
@@ -303,7 +393,7 @@ public sealed class LocalTranscriptionEngine(ModelManager models, string model, 
     }
 
     private async Task<IReadOnlyList<TranscriptSegment>> TranscribeFileCoreAsync(
-        string source, string side, int offsetMs, int threads, TrackTiming timing, CancellationToken cancellationToken)
+        string source, string side, int offsetMs, int threads, SecondEar? second, TrackTiming timing, CancellationToken cancellationToken)
     {
         var threadArgument = threads.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var cli = models.CliPath ?? throw new ProcessingFailure(FailureKind.Environmental,
@@ -322,10 +412,11 @@ public sealed class LocalTranscriptionEngine(ModelManager models, string model, 
             cancellationToken.ThrowIfCancellationRequested();
             if (ModelCatalog.IsParakeet(model))
             {
+                await using var ears = new Ears(cli, threadArgument, languagePin, timing);
                 // The solve-gate-cut echo model leaves the gate's decisions beside the cleaned mic:
                 // the engine then hears my speech regions, each on its own, instead of 60 s chunks.
                 if (side == SpeakerLabels.Me && PlanSpeechRegions(source, wave) is { } cut)
-                    return await TranscribeRegionsAsync(cli, modelPath, threadArgument, cut, temp, side, offsetMs, timing, cancellationToken).ConfigureAwait(false);
+                    return await TranscribeRegionsAsync(ears, modelPath, cut, temp, side, offsetMs, timing, cancellationToken).ConfigureAwait(false);
                 // Step 6: long noise-only stretches are left out of each chunk; chunk times map back below.
                 IReadOnlyList<(int From, int To)>? keep = null;
                 IReadOnlyList<int>? cuts = null;
@@ -360,20 +451,15 @@ public sealed class LocalTranscriptionEngine(ModelManager models, string model, 
                     if (finished > 0) timing.Progress?.Invoke((double)finished / chunks.Count);
                     finished++;
                     cancellationToken.ThrowIfCancellationRequested();
-                    var args = new List<string> { "-m", modelPath, "--threads", threadArgument, "-q", "--timestamps", "word" };
-                    if (!string.IsNullOrWhiteSpace(languagePin)) args.AddRange(["--language", languagePin]);
-                    args.Add(chunk.Path);
-                    timing.Runs++;
-                    var answer = await RunAsrAsync(cli, args, timing, cancellationToken).ConfigureAwait(false);
-                    var parsed = LocalCliWords.Parse(answer);
-                    words.AddRange(parsed.Select(word => word with
+                    var heard = await HearMixedAsync(ears, second, modelPath, chunk.Path, timing, cancellationToken).ConfigureAwait(false);
+                    words.AddRange(heard.Words.Select(word => word with
                     {
                         StartMs = (chunk.Map?.ToOriginal(word.StartMs) ?? word.StartMs) + chunk.OffsetMs,
                         EndMs = (chunk.Map?.ToOriginal(word.EndMs) ?? word.EndMs) + chunk.OffsetMs,
                     }).Where(word => (word.StartMs + word.EndMs) / 2 >= chunk.StartMs
                         && (word.StartMs + word.EndMs) / 2 < chunk.EndMs));
-                    if (parsed.Count == 0 && LocalCliWords.FullText(answer) is { Length: > 0 } text)
-                        fallback.Add(new TranscriptSegment(chunk.StartMs + offsetMs, chunk.EndMs + offsetMs, text, SpeakerLabels.Raw(side, "")));
+                    if (heard is { Words.Count: 0, Text.Length: > 0 })
+                        fallback.Add(new TranscriptSegment(chunk.StartMs + offsetMs, chunk.EndMs + offsetMs, heard.Text, SpeakerLabels.Raw(side, "")));
                 }
                 return LocalCliWords.Segments(words.OrderBy(word => word.StartMs).ToArray()).Select(item => item with
                 {
@@ -428,6 +514,40 @@ public sealed class LocalTranscriptionEngine(ModelManager models, string model, 
         }
     }
 
+    /// <summary>
+    /// Hears one chunk, and hears it again in pieces when the engine skipped speech or was unsure
+    /// (<see cref="MixedLanguage"/>). The times of the words are those of the chunk.
+    /// </summary>
+    private async Task<HeardPiece> HearMixedAsync(Ears ears, SecondEar? second, string modelPath, string chunk, TrackTiming timing, CancellationToken cancellationToken)
+    {
+        var whole = await ears.HearAsync(modelPath, chunk, cancellationToken).ConfigureAwait(false);
+        // transcribe-cli prints no sureness, so without the worker a chunk is heard once, as before.
+        if (second is null || whole.Sureness is null) return whole;
+        var blocks = AudioPreprocessor.MeasureBlocks(chunk);
+        if (blocks is null || !MixedLanguage.HearAgain(blocks, whole)) return whole;
+        timing.Reheard++;
+        var words = new List<TimedWord>();
+        var texts = new List<string>();
+        var kept = 0;
+        foreach (var (path, startMs, _) in AudioPreprocessor.SplitAt(chunk, MixedLanguage.Pieces(blocks)))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var piece = await ears.HearAsync(modelPath, path, cancellationToken).ConfigureAwait(false);
+            if (piece.Sureness < MixedLanguage.Sure)
+            {
+                var other = await second.HearAsync(path, cancellationToken).ConfigureAwait(false);
+                if (MixedLanguage.PrefersSecond(piece, other, second.Model)) { piece = other; kept++; }
+            }
+            File.Delete(path);
+            // The worker failed part of the way: the answer for the whole chunk is the one to trust.
+            if (piece.Sureness is null) return whole;
+            words.AddRange(piece.Words.Select(word => word with { StartMs = word.StartMs + startMs, EndMs = word.EndMs + startMs }));
+            texts.Add(piece.Text);
+        }
+        timing.SecondKept += kept;
+        return new HeardPiece(string.Join(' ', texts), words, whole.Sureness);
+    }
+
     /// <summary>The cleaned mic's samples and the regions the gate's decisions cut them into.</summary>
     private sealed record RegionPlan(float[] Audio, IReadOnlyList<SpeechRegions.Region> Open, IReadOnlyList<SpeechRegions.Region> Regions);
 
@@ -461,12 +581,12 @@ public sealed class LocalTranscriptionEngine(ModelManager models, string model, 
 
     /// <summary>
     /// One engine run per region, each on a file scaled to the speech level, with the words
-    /// moved to where the region lies in the call. The lab fed the same files through one
-    /// --batch process; the batch form leaves out word times (see <see cref="LocalCliWords"/>),
-    /// and the segments, the calls' minutes and the speaker order downstream need them.
+    /// moved to where the region lies in the call. transcribe-cli's --batch form would load the
+    /// model once too, but it leaves out word times (see <see cref="LocalCliWords"/>), and the
+    /// segments, the calls' minutes and the speaker order downstream need them.
     /// </summary>
     private async Task<IReadOnlyList<TranscriptSegment>> TranscribeRegionsAsync(
-        string cli, string modelPath, string threadArgument, RegionPlan plan, string temp, string side, int offsetMs,
+        Ears ears, string modelPath, RegionPlan plan, string temp, string side, int offsetMs,
         TrackTiming timing, CancellationToken cancellationToken)
     {
         timing.AudioSeconds = plan.Regions.Sum(region => region.Length / (double)SpeechRegions.SampleRate);
@@ -492,20 +612,15 @@ public sealed class LocalTranscriptionEngine(ModelManager models, string model, 
                     position += count;
                 }
             }
-            var args = new List<string> { "-m", modelPath, "--threads", threadArgument, "-q", "--timestamps", "word" };
-            if (!string.IsNullOrWhiteSpace(languagePin)) args.AddRange(["--language", languagePin]);
-            args.Add(path);
-            timing.Runs++;
-            var answer = await RunAsrAsync(cli, args, timing, cancellationToken).ConfigureAwait(false);
-            var parsed = LocalCliWords.Parse(answer);
-            words.AddRange(parsed.Select(word => word with
+            var heard = await ears.HearAsync(modelPath, path, cancellationToken).ConfigureAwait(false);
+            words.AddRange(heard.Words.Select(word => word with
             {
                 StartMs = SpeechRegions.ToTrackMs(region, word.StartMs),
                 EndMs = SpeechRegions.ToTrackMs(region, word.EndMs),
             }));
-            if (parsed.Count == 0 && LocalCliWords.FullText(answer) is { Length: > 0 } text)
+            if (heard is { Words.Count: 0, Text.Length: > 0 })
                 fallback.Add(new TranscriptSegment(SpeechRegions.ToTrackMs(region, 0) + offsetMs,
-                    region.End * 1000 / SpeechRegions.SampleRate + offsetMs, text, SpeakerLabels.Raw(side, "")));
+                    region.End * 1000 / SpeechRegions.SampleRate + offsetMs, heard.Text, SpeakerLabels.Raw(side, "")));
             File.Delete(path);
         }
         return LocalCliWords.Segments(words.OrderBy(word => word.StartMs).ToArray()).Select(item => item with
