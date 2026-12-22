@@ -349,6 +349,8 @@ internal sealed class SetupForm
         return Ui.Box(cloudBlock, localBlock);
     }
 
+    private static ComboBoxItem EchoItem(string model) => new() { Content = EchoChoices.Title(model), Tag = model };
+
     /// <summary>
     /// The two echo settings, here rather than in Advanced because on a call heard
     /// through speakers they change more of the transcript than the engine does.
@@ -357,10 +359,7 @@ internal sealed class SetupForm
     /// </summary>
     private Border EchoBox()
     {
-        foreach (var model in EchoChoices.Main) echoModel.Items.Add(new ComboBoxItem { Content = model, Tag = model });
-        echoModel.Items.Add(new Separator());
-        foreach (var model in AppSettings.EchoModels.Except(EchoChoices.Main))
-            echoModel.Items.Add(new ComboBoxItem { Content = model, Tag = model });
+        foreach (var model in EchoChoices.Main) echoModel.Items.Add(EchoItem(model));
         System.Windows.Automation.AutomationProperties.SetName(echoModel, T("Echo removal model", "Модель удаления эха"));
         echoModel.VerticalAlignment = VerticalAlignment.Top;
         return Ui.Box(
@@ -887,10 +886,16 @@ internal sealed class SetupForm
             echoFilter.IsChecked = settings.TranscriptEchoFilter;
             echoModel.IsEnabled = settings.OfflineEchoCancellation;
             var echo = AppSettings.EchoModels.Contains(settings.EchoModel) ? settings.EchoModel : runtime.DefaultFor("echo_model")?.ToString();
+            // A model that only config.json can choose is listed while it is the one in use.
+            var offered = EchoChoices.Offered(echo);
+            foreach (var model in offered.Except(echoModel.Items.OfType<ComboBoxItem>().Select(item => (string)item.Tag)).ToArray())
+                echoModel.Items.Add(EchoItem(model));
             echoModel.SelectedItem = echoModel.Items.OfType<ComboBoxItem>().FirstOrDefault(item => (string)item.Tag == echo);
+            foreach (var item in echoModel.Items.OfType<ComboBoxItem>().Where(item => !offered.Contains((string)item.Tag)).ToArray())
+                echoModel.Items.Remove(item);
             echoDetail.Text = T("On a call heard through speakers, cleans the other side’s voice out of a copy of your mic before transcribing. The recording itself is not changed.",
                     "На звонке через колонки убирает голос другой стороны из копии вашего микрофона перед расшифровкой. Сама запись не меняется.")
-                + (settings.OfflineEchoCancellation && echo is not null ? " " + EchoChoices.Describe(echo, runtime.DefaultFor("echo_model")?.ToString()) : "");
+                + (settings.OfflineEchoCancellation && echo is not null ? " " + EchoChoices.Describe(echo) : "");
 
             var code = settings.Transcription.Language ?? "";
             language.SelectedItem = language.Items.OfType<ComboBoxItem>().FirstOrDefault(item => (string)item.Tag == code)

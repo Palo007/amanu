@@ -98,14 +98,16 @@ public sealed class SettingsSchemaTests
     }
 
     [Fact]
-    public void The_setup_echo_menu_offers_every_model_with_the_default_first()
+    public void The_setup_echo_menu_offers_best_and_fast_and_the_configured_model_when_it_is_neither()
     {
         var fallback = SettingsSchema.DefaultFor("echo_model", "C:\\Docs")!.GetValue<string>();
         Assert.Equal(fallback, EchoChoices.Main[0]);
         Assert.All(EchoChoices.Main, model => Assert.Contains(model, AppSettings.EchoModels));
-        Assert.EndsWith(" It is the default.", EchoChoices.Describe(fallback, fallback));
-        Assert.DoesNotContain("default", EchoChoices.Describe("sonora", fallback));
-        Assert.Contains("ECHO_REMOVAL.md", EchoChoices.Describe("sonora-long", fallback));
+        Assert.Equal(["Best", "Fast"], EchoChoices.Offered(fallback).Select(EchoChoices.Title));
+        Assert.Equal(EchoChoices.Main, EchoChoices.Offered("solve-floor"));
+        Assert.Equal([.. EchoChoices.Main, "sonora"], EchoChoices.Offered("sonora"));
+        Assert.All(EchoChoices.Main, model => Assert.Contains(model, EchoChoices.Describe(model)));
+        Assert.Contains("ECHO_REMOVAL.md", EchoChoices.Describe("sonora"));
     }
 
     [Fact]

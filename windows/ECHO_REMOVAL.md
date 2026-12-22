@@ -24,8 +24,9 @@ Echo removal runs after the call, before transcription. It is a setting:
   recordings.
 - You set it in **Settings → Setup → Transcription**, in the echo card. The card has two
   switches. The first is this setting, with the `echo_model` menu beside it. The menu
-  shows the default and the six other main models first. The test variants come after a
-  line. The second switch is **Drop echoed speech from the transcript**
+  has two choices: **Best** (`solve-gate-cut`, the default) and **Fast** (`solve-floor`).
+  You can set any other model in `config.json`. The menu then shows its name too, while
+  it is in use. The second switch is **Drop echoed speech from the transcript**
   (`transcript_echo_filter`). It works on the words after transcription, not on the
   sound.
 - Setting **Keep the cleaned audio** (`keep_echo_cleaned_audio`) keeps the cleaned copy
@@ -101,7 +102,9 @@ models on the same recording: set `echo_model`, transcribe again, and keep both 
 
 ## The models
 
-The setting `echo_model` takes one of these names. An unknown name gets the default.
+The setting `echo_model` takes one of these names. The menu offers only `solve-gate-cut`
+(**Best**) and `solve-floor` (**Fast**). The others are for tests and comparisons, and you
+set them in `config.json`. An unknown name gets the default.
 
 ### Group 1: the solver family (the ones to use)
 
@@ -215,11 +218,12 @@ cafe babble: background talkers that the solver does not touch.
 
 ## How to choose
 
-- Use the default `solve-gate-cut` for normal use.
-- If you see words of the other person in your text, use `solve-gate`. On the held-out
+- Use the default **Best** (`solve-gate-cut`) for normal use.
+- If you see words of the other person in your text, set `solve-gate` in `config.json`. On the held-out
   set it let 1 echo word through, where `solve-gate-cut` let 9.
-- If a call is very quick to process or the computer is slow, use `solve-floor`
-  (no gate) or `sonora`.
+- If the computer is slow, use **Fast** (`solve-floor`, no gate). It cleaned the 40 suite
+  calls in 90 s, where Best needed 448 s, but it gets more words wrong (13.0 % against
+  10.2 % on the held-out set).
 - Use the other names only to repeat an old test.
 
 ## Known weak points
