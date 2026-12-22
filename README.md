@@ -1,6 +1,6 @@
 # Amanu
 
-> **This is a fork of [gsamat/amanu](https://github.com/gsamat/amanu), version 0.9.0.**
+> **This is a fork of [gsamat/amanu](https://github.com/gsamat/amanu), version 0.9.1.**
 > It changes the Windows app only: offline echo removal, local Parakeet models
 > (including Slovak), calls that mix two languages, Gemini as an optional cloud
 > engine, a live caption bar and summaries ready for Slack.
@@ -9,6 +9,9 @@
 > (Windows portable zip, not signed, no auto-update). The other download links
 > below are the upstream releases, and the text below describes upstream where the
 > two differ.
+>
+> **New in 0.9.1:** the tray menu stays open when the Amanu window is in front, so you
+> can quit from the tray again.
 >
 > **New in 0.9.0:** two echo choices, Best and Fast; mixed Slovak and English calls;
 > the call app's own sound; a new look with themes. Live captions are now on by

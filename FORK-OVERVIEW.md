@@ -2,7 +2,7 @@
 
 A fork of [gsamat/amanu](https://github.com/gsamat/amanu) ("Records and transcribes online meetings"). It adds offline echo removal, more local Parakeet models, mixed-language calls, Gemini as an optional cloud engine and faster, measured transcription to the Windows app.
 
-Fork: [Palo007/amanu](https://github.com/Palo007/amanu), branch `master`. Fork version: **0.9.0** (upstream is 0.6.x).
+Fork: [Palo007/amanu](https://github.com/Palo007/amanu), branch `master`. Fork version: **0.9.1** (upstream is 0.6.x).
 
 ## Get it
 
@@ -11,7 +11,7 @@ Download the Windows portable zip from [Releases](https://github.com/Palo007/ama
 Or build from source:
 
 ```powershell
-dotnet publish windows\src\Amanu.App\Amanu.App.csproj -c Release -r win-x64 --self-contained true --property:Version=0.9.0 -o windows\artifacts\publish
+dotnet publish windows\src\Amanu.App\Amanu.App.csproj -c Release -r win-x64 --self-contained true --property:Version=0.9.1 -o windows\artifacts\publish
 ```
 
 Run `windows\artifacts\publish\Amanu.exe`. Fork builds are not code-signed, so Windows SmartScreen may warn you.
@@ -19,7 +19,7 @@ Run `windows\artifacts\publish\Amanu.exe`. Fork builds are not code-signed, so W
 ## What is in this fork's master
 
 - Upstream `master` (Windows 0.6.6 links only) does not hold the Windows source. The Windows app lives on upstream's Windows development branch. This fork's `master` includes that work (about 98 commits by the upstream author), merged with upstream `master` up to Windows 0.6.6.
-- The items below are new in this fork. Newest first: [0.9.0](#090), [0.8.0](#080-speed-and-quality-round); the tables describe the first round, 0.7.0.
+- The items below are new in this fork. Newest first: [0.9.1](#091), [0.9.0](#090), [0.8.0](#080-speed-and-quality-round); the tables describe the first round, 0.7.0.
 - Upstream's own `FORK.md` (the history from quill) is unchanged. This file is separate.
 
 ## What this fork adds
@@ -114,6 +114,10 @@ No recording found so far loses quiet words, so it stays off by default. See ste
 | Skip silence (0.8.0) and one model load per track (0.9.0) | Done. |
 | Release builds | Windows portable zip on GitHub since 0.7.0. No signing, no auto-update. `windows/scripts/Build-Share.ps1` can also pack an installer to hand to a friend. |
 | Wider hardware testing | Measured on one PC (Ryzen 7 5800H). Not tested elsewhere. |
+
+## 0.9.1
+
+- The tray menu stays open when an Amanu window is in the foreground. Before, it closed at once, and Quit was out of reach. See `windows/src/Amanu.App/TrayIconService.cs`.
 
 ## 0.9.0
 

@@ -1,3 +1,11 @@
+# Amanu for Windows 0.9.1 (fork)
+
+This is a release of the fork [Palo007/amanu](https://github.com/Palo007/amanu). It is a portable zip, it is not signed, and it does not update itself.
+
+- **The tray menu stays open.** When the Amanu window was in front, a right click on the icon by the clock showed the menu for a moment and then closed it. You could not reach **Quit Amanu**. Now the menu stays open until you choose an item or click somewhere else.
+
+Nothing else changed since 0.9.0. If you come from an older version, read the 0.9.0 notes too: some defaults changed there.
+
 # Amanu for Windows 0.9.0 (fork)
 
 This is a release of the fork [Palo007/amanu](https://github.com/Palo007/amanu). It is a portable zip, it is not signed, and it does not update itself.
