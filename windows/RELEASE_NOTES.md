@@ -1,3 +1,53 @@
+# Amanu for Windows 0.9.0 (fork)
+
+This is a release of the fork [Palo007/amanu](https://github.com/Palo007/amanu). It is a portable zip, it is not signed, and it does not update itself.
+
+## Check these after you update
+
+Some defaults changed. A setting that you never changed takes the new default.
+
+- **Live captions now use Gemini Live**, which sends the live call audio to Google with your own Gemini key. Without a Gemini key, nothing is sent and the captions do not run. To keep the captions on your computer, choose the local live engine in Setup. The final transcript is still made on your computer by default.
+- **The other side of the call is now every sound Windows plays**, not only the call app. Choose "app" in Settings to go back.
+- **Summaries now read the final transcript and the live captions together.** The new setting is `summary.source`.
+- **The default local model is Parakeet Ultra.** The menu shows Parakeet Ultra and Parakeet Slovak. Whisper, GigaAM and Parakeet v3 still work if your settings already name one.
+
+## Better transcripts
+
+- **Echo removal has two choices: Best and Fast.** Best is the default. On 52 simulated calls, Best left 10.2 % of the user's own words wrong and Fast left 13.0 %. Fast needs about a fifth of the time. The other models still work through `echo_model` in `config.json`.
+- **Calls that mix two languages.** When a part of the call has speech but no words, or unsure words, Amanu hears it again in smaller pieces and with the other Parakeet model. On one mixed Slovak and English test call, wrong words fell from 50.1 to 7.2 per 100.
+- **Slovak calls go to Parakeet Slovak by themselves** when its model file is on the computer. The file has no public download; see `windows/SLOVAK_MODELS.md`.
+- **Loud noise no longer hides speech** from the part that skips silence.
+- **Local transcription is faster.** Each speech model loads once per track. A real 9-minute call went from 146 s to 87 s with the same words.
+
+## Recording
+
+- Amanu also records the call app's own sound, and uses it when the default sound device is silent. Before, a call on another device could lose the other side.
+- Amanu warns you once when the other side has been silent for five minutes.
+
+## New look
+
+- Glass look with themes. You can also mix your own from three colours.
+- Live captions are in their own bar at the bottom of the screen. Screen sharing does not show the bar unless you allow it.
+- A progress bar shows the whole processing pass.
+
+## Summaries
+
+- Make a summary again with another engine. Every summary is kept in its own tab.
+- After a Slack huddle of three minutes or more, a card offers to copy the summary for Slack.
+- A people list gives speaker names and summaries the full names.
+
+## Also new
+
+- Gemini is an optional cloud engine for the final transcript, with several keys and a model order that you choose.
+- `transcript.md` starts with a table: engine, echo removal and the time each step took.
+- The cleaned mic is kept as FLAC, about 30 MB per hour in place of 230 MB files.
+
+## Known limits
+
+- The echo numbers come from simulated calls. No real call has been scored word by word with the Best model.
+- The mixed-language number comes from one test call.
+- Tested on one PC only.
+
 # Amanu for Windows 0.6.6
 
 - Local transcription now works when Windows usernames, model folders or audio paths contain Cyrillic, CJK, accented characters, spaces or emoji.

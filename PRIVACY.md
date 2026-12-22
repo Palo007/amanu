@@ -15,6 +15,10 @@ choose.
   receives the summary input.
 - If you enable AssemblyAI, OpenAI, or ElevenLabs transcription, Amanu uploads
   the meeting audio to that provider.
+- In this fork, on Windows: if you add a Gemini key, live captions (on by default,
+  engine `gemini`) stream the call audio to Google while you record. If you choose
+  Gemini for the final transcript, Amanu uploads the meeting audio to Google.
+  Choose the local live engine in Setup to keep the captions on your computer.
 - If you select Claude Code, Codex, Anthropic, or OpenAI for summaries or
   speaker naming, Amanu gives that backend the transcript and the available
   meeting context: title, call application, and, on macOS, calendar participants.

@@ -1,10 +1,20 @@
 # Amanu
 
-> **This is a fork of [gsamat/amanu](https://github.com/gsamat/amanu), version 0.8.0.**
-> It adds offline echo removal, local Parakeet models (including Slovak) and faster
-> Windows transcription. See [FORK-OVERVIEW.md](FORK-OVERVIEW.md) for what it adds
-> and who it is for. Fork download: [Releases](https://github.com/Palo007/amanu/releases/latest)
-> (Windows portable zip). The download links below are the upstream releases.
+> **This is a fork of [gsamat/amanu](https://github.com/gsamat/amanu), version 0.9.0.**
+> It changes the Windows app only: offline echo removal, local Parakeet models
+> (including Slovak), calls that mix two languages, Gemini as an optional cloud
+> engine, a live caption bar and summaries ready for Slack.
+> See [FORK-OVERVIEW.md](FORK-OVERVIEW.md) for what it adds and who it is for.
+> Fork download: [Releases](https://github.com/Palo007/amanu/releases/latest)
+> (Windows portable zip, not signed, no auto-update). The other download links
+> below are the upstream releases, and the text below describes upstream where the
+> two differ.
+>
+> **New in 0.9.0:** two echo choices, Best and Fast; mixed Slovak and English calls;
+> the call app's own sound; a new look with themes. Live captions now use Gemini
+> (Google's cloud) by default when they are on; choose the local engine in Setup to
+> keep them on your computer. Full list:
+> [release notes](windows/RELEASE_NOTES.md).
 
 **Records and transcribes online meetings. Automatically.**
 

@@ -1,8 +1,8 @@
 # Amanu fork: offline echo removal and faster Windows transcription
 
-A fork of [gsamat/amanu](https://github.com/gsamat/amanu) ("Records and transcribes online meetings"). It adds offline echo removal, more local Parakeet models and faster, measured transcription to the Windows app.
+A fork of [gsamat/amanu](https://github.com/gsamat/amanu) ("Records and transcribes online meetings"). It adds offline echo removal, more local Parakeet models, mixed-language calls, Gemini as an optional cloud engine and faster, measured transcription to the Windows app.
 
-Fork: [Palo007/amanu](https://github.com/Palo007/amanu), branch `master`. Fork version: **0.7.0** (upstream is 0.6.x).
+Fork: [Palo007/amanu](https://github.com/Palo007/amanu), branch `master`. Fork version: **0.9.0** (upstream is 0.6.x).
 
 ## Get it
 
@@ -11,7 +11,7 @@ Download the Windows portable zip from [Releases](https://github.com/Palo007/ama
 Or build from source:
 
 ```powershell
-dotnet publish windows\src\Amanu.App\Amanu.App.csproj -c Release -r win-x64 --self-contained true --property:Version=0.8.0 -o windows\artifacts\publish
+dotnet publish windows\src\Amanu.App\Amanu.App.csproj -c Release -r win-x64 --self-contained true --property:Version=0.9.0 -o windows\artifacts\publish
 ```
 
 Run `windows\artifacts\publish\Amanu.exe`. Fork builds are not code-signed, so Windows SmartScreen may warn you.
@@ -19,12 +19,14 @@ Run `windows\artifacts\publish\Amanu.exe`. Fork builds are not code-signed, so W
 ## What is in this fork's master
 
 - Upstream `master` (Windows 0.6.6 links only) does not hold the Windows source. The Windows app lives on upstream's Windows development branch. This fork's `master` includes that work (about 98 commits by the upstream author), merged with upstream `master` up to Windows 0.6.6.
-- Eight commits are new in this fork. They are the items below.
+- The items below are new in this fork. Newest first: [0.9.0](#090), [0.8.0](#080-speed-and-quality-round); the tables describe the first round, 0.7.0.
 - Upstream's own `FORK.md` (the history from quill) is unchanged. This file is separate.
 
 ## What this fork adds
 
 ### Offline echo removal (LocalVQE)
+
+Since 0.9.0 the default is the echo solver, not LocalVQE. See [windows/ECHO_REMOVAL.md](windows/ECHO_REMOVAL.md).
 
 | Item | Benefit | Platform | Where |
 |---|---|---|---|
@@ -94,7 +96,6 @@ No recording found so far loses quiet words, so it stays off by default. See ste
 - You record calls on Windows and want echo removed offline.
 - You want local Parakeet, including Slovak.
 - You want to measure and tune transcription speed.
-- You can build from source.
 
 ## Who should stay on upstream
 
@@ -109,9 +110,25 @@ No recording found so far loses quiet words, so it stays off by default. See ste
 | Echo removal, model choice, timings, thread setting | Done and measured on two real recordings (2026-11-06). All 211 Windows tests pass. |
 | Roadmap steps 0, 1, 2 and 7 (measure, threads, both tracks in parallel, GPU) | Done. All 232 Windows tests pass. |
 | Roadmap step 4 (level normalization) | Built, off by default. |
-| Roadmap steps 3, 5, 6 | Open: system track during echo removal, fewer model reloads, skip silence. |
-| Release builds | Windows portable zip from 0.8.0. No signing, no installer, no auto-update. |
+| Roadmap step 3 | Open: system track during echo removal. |
+| Skip silence (0.8.0) and one model load per track (0.9.0) | Done. |
+| Release builds | Windows portable zip on GitHub since 0.7.0. No signing, no auto-update. `windows/scripts/Build-Share.ps1` can also pack an installer to hand to a friend. |
 | Wider hardware testing | Measured on one PC (Ryzen 7 5800H). Not tested elsewhere. |
+
+## 0.9.0
+
+| Item | Benefit | Where |
+|---|---|---|
+| Echo menu with two choices, Best and Fast | Best keeps most of your words. Fast needs about a fifth of the time. | [windows/ECHO_REMOVAL.md](windows/ECHO_REMOVAL.md) |
+| Mixed-language calls | An unsure part is heard again with the other Parakeet model. | `windows/src/Amanu.Core/Processing/MixedLanguage.cs` |
+| Slovak calls go to Parakeet Slovak by themselves | No need to change the model for each call. | [windows/SLOVAK_MODELS.md](windows/SLOVAK_MODELS.md) |
+| The call app's own sound is recorded too | The other side is kept when the call plays on another device. | `windows/src/Amanu.App/` |
+| Gemini, optional | Cloud engine for the final transcript, and the default engine for live captions. Needs your own key and sends audio to Google. | `windows/src/Amanu.Core/Processing/` |
+| Glass look, themes, caption bar | Captions stay visible over the call. | `windows/src/Amanu.App/` |
+| Summaries again, for Slack, with a people list | Compare engines, paste into Slack, get full names. | `windows/src/Amanu.App/` |
+| Test suite for transcription quality | Changes are scored, not guessed. | [windows/tests/quality/README.md](windows/tests/quality/README.md) |
+
+Changed defaults and known limits: [windows/RELEASE_NOTES.md](windows/RELEASE_NOTES.md).
 
 ## 0.8.0 (speed and quality round)
 
