@@ -6,9 +6,10 @@ This is a release of the fork [Palo007/amanu](https://github.com/Palo007/amanu).
 
 Some defaults changed. A setting that you never changed takes the new default.
 
-- **Live captions now use Gemini Live**, which sends the live call audio to Google with your own Gemini key. Without a Gemini key, nothing is sent and the captions do not run. To keep the captions on your computer, choose the local live engine in Setup. The final transcript is still made on your computer by default.
+- **Live captions are now on by default, and they use Gemini Live.** Before, they were off. Gemini Live sends the live call audio to Google with your own Gemini key. Without a Gemini key, nothing is sent and the captions do not run. To keep the captions on your computer, choose the local live engine in Setup, or turn the captions off there.
 - **The other side of the call is now every sound Windows plays**, not only the call app. Choose "app" in Settings to go back.
 - **Summaries now read the final transcript and the live captions together.** The new setting is `summary.source`.
+- **The final transcript is now made on your computer by default**, also when you have a cloud key. Before, a cloud key made Amanu use the cloud engine by itself. To use a cloud engine, choose it in Setup. If you choose `auto`, the cloud engine is now Gemini, not AssemblyAI.
 - **The default local model is Parakeet Ultra.** The menu shows Parakeet Ultra and Parakeet Slovak. Whisper, GigaAM and Parakeet v3 still work if your settings already name one.
 
 ## Better transcripts

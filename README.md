@@ -11,9 +11,9 @@
 > two differ.
 >
 > **New in 0.9.0:** two echo choices, Best and Fast; mixed Slovak and English calls;
-> the call app's own sound; a new look with themes. Live captions now use Gemini
-> (Google's cloud) by default when they are on; choose the local engine in Setup to
-> keep them on your computer. Full list:
+> the call app's own sound; a new look with themes. Live captions are now on by
+> default and use Gemini (Google's cloud) with your own key; choose the local engine
+> in Setup to keep them on your computer. Full list:
 > [release notes](windows/RELEASE_NOTES.md).
 
 **Records and transcribes online meetings. Automatically.**
